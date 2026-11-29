@@ -30,7 +30,7 @@ export const useNumberPractice = () => {
   const [feedback, setFeedback] = useState<"correct" | "incorrect" | null>(
     null,
   );
-  const { isPlaying, speak, cancel } = useFrenchSpeech();
+  const { isPlaying, speak, cancel, preload } = useFrenchSpeech();
   const [lookupValue, setLookupValue] = useState<string>("");
   const [lookupResult, setLookupResult] = useState<FrenchRepresentation | null>(
     null,
@@ -39,6 +39,18 @@ export const useNumberPractice = () => {
   useEffect(() => {
     cancel();
   }, [currentNumber, lookupValue, mode, cancel]);
+  useEffect(() => {
+    if (mode === "test") {
+      // The question is already known: use the entire answering time to load its audio.
+      preload(currentNumber);
+      return;
+    }
+    // Drop stale lookup audio immediately, but wait for a pause in typing before loading.
+    preload(null);
+    if (!lookupResult?.ipa) return;
+    const timer = setTimeout(() => preload(Number(lookupValue)), 350);
+    return () => clearTimeout(timer);
+  }, [currentNumber, lookupValue, lookupResult, mode, preload]);
   const reducedMotion = useReducedMotion();
   const poolRef = useRef<number[]>([]);
   const lastNumberRef = useRef<number | null>(null);

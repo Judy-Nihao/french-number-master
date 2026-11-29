@@ -12,6 +12,16 @@ export const useFrenchSpeech = () => {
   const activeRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
   const requestRef = useRef(0);
+  const preparedRef = useRef<{ number: number; audio: HTMLAudioElement } | null>(null);
+
+  const releasePrepared = useCallback(() => {
+    const prepared = preparedRef.current;
+    preparedRef.current = null;
+    if (!prepared) return;
+    prepared.audio.pause();
+    prepared.audio.removeAttribute("src");
+    prepared.audio.load();
+  }, []);
 
   const cancel = useCallback(() => {
     requestRef.current += 1;
@@ -22,7 +32,29 @@ export const useFrenchSpeech = () => {
     setIsPlaying(false);
   }, []);
 
-  useEffect(() => cancel, [cancel]);
+  const preload = useCallback((number: number | null) => {
+    if (number !== null && Number.isSafeInteger(number) && number >= 0) {
+      const prepared = preparedRef.current;
+      if (prepared?.number === number && !prepared.audio.error) return prepared.audio;
+      cancel();
+      releasePrepared();
+      const audio = new Audio();
+      audio.preload = "auto";
+      audio.src = getNumberAudioUrl(number);
+      preparedRef.current = { number, audio };
+      // Start loading silently; play() must remain inside the user's click handler.
+      audio.load();
+      return audio;
+    }
+    cancel();
+    releasePrepared();
+    return null;
+  }, [cancel, releasePrepared]);
+
+  useEffect(() => () => {
+    cancel();
+    releasePrepared();
+  }, [cancel, releasePrepared]);
 
   const speak = (
     number: number,
@@ -31,6 +63,8 @@ export const useFrenchSpeech = () => {
   ) => {
     if (activeRef.current || !Number.isSafeInteger(number) || number < 0) return;
     cancel();
+    const audio = preload(number);
+    if (!audio) return;
     const request = requestRef.current;
     const isCurrent = () => request === requestRef.current;
     activeRef.current = true;
@@ -44,7 +78,6 @@ export const useFrenchSpeech = () => {
       setIsPlaying(false);
     };
 
-    const audio = new Audio(getNumberAudioUrl(number));
     audio.playbackRate = rate;
     audio.preservesPitch = true;
     let loadTimer: ReturnType<typeof setTimeout>;
@@ -55,8 +88,8 @@ export const useFrenchSpeech = () => {
       audio.onerror = null;
       audio.onplaying = null;
       audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
+      // Keep the loaded source for replay; only release it when the target changes.
+      audio.currentTime = 0;
     };
     cleanupRef.current = disposeAudio;
 
@@ -64,6 +97,8 @@ export const useFrenchSpeech = () => {
       if (!isCurrent() || fallbackStarted) return;
       fallbackStarted = true;
       disposeAudio();
+      // Failed/timed-out loads must be retryable after a later upload or network recovery.
+      releasePrepared();
       const synth = window.speechSynthesis;
       if (!synth) {
         finish();
@@ -115,5 +150,5 @@ export const useFrenchSpeech = () => {
     }
   };
 
-  return { isPlaying, speak, cancel };
+  return { isPlaying, speak, cancel, preload };
 };

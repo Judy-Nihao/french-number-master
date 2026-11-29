@@ -1,0 +1,293 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { getFrenchRepresentation } from "../src/utils/frenchConverter";
+
+// Exercise the real hook's media lifecycle without network, audio hardware, or paid APIs.
+// These tests use one render; React refs/state and effect cleanup are boundary doubles.
+const createHarness = () => {
+  const audios: any[] = [];
+  const spoken: any[] = [];
+  const cleanups: (() => void)[] = [];
+  const timers = new Map<number, { callback: () => void; delay: number }>();
+  let timerId = 0;
+  let playing = false;
+  const audioConstructor = new Proxy(Object, {
+    construct: (_target, args) => {
+      const audio = {
+        src: args[0] ?? "", preload: "metadata", currentTime: 0,
+        error: null, playbackRate: 1, preservesPitch: false,
+        onended: null, onerror: null, onplaying: null,
+        loads: 0, plays: 0, pauses: 0, rejection: null,
+        load: () => { audio.loads += 1; },
+        play: () => {
+          audio.plays += 1;
+          return audio.rejection ? Promise.reject(audio.rejection) : Promise.resolve();
+        },
+        pause: () => { audio.pauses += 1; },
+        removeAttribute: () => { audio.src = ""; },
+      };
+      audios.push(audio);
+      return audio;
+    },
+  });
+  const module = { exports: {} as any };
+  const code = ts.transpileModule(
+    readFileSync(new URL("../src/hooks/useFrenchSpeech.ts", import.meta.url), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+  ).outputText;
+  runInNewContext(code, {
+    exports: module.exports,
+    require: () => ({
+      useRef: (current: unknown) => ({ current }),
+      useCallback: (callback: unknown) => callback,
+      useState: () => [false, (value: boolean) => { playing = value; }],
+      useEffect: (effect: () => (() => void)) => { cleanups.push(effect()); },
+    }),
+    Audio: audioConstructor,
+    DOMException,
+    SpeechSynthesisUtterance: new Proxy(Object, {
+      construct: (_target, [text]) => ({ text }),
+    }),
+    window: { speechSynthesis: {
+      cancel: () => {}, getVoices: () => [],
+      speak: (utterance: unknown) => { spoken.push(utterance); },
+    } },
+    setTimeout: (callback: () => void, delay: number) => {
+      timers.set(++timerId, { callback, delay });
+      return timerId;
+    },
+    clearTimeout: (id: number) => { timers.delete(id); },
+  });
+  const speech = module.exports.useFrenchSpeech();
+  const runTimers = (delay: number) => {
+    for (const [id, timer] of [...timers]) {
+      if (timer.delay !== delay) continue;
+      timers.delete(id);
+      timer.callback();
+    }
+  };
+  return {
+    speech, audios, spoken, runTimers,
+    isPlaying: () => playing,
+    unmount: () => { cleanups.forEach((cleanup) => cleanup?.()); },
+  };
+};
+
+test("preload requests the current recording silently, and playback/replay reuse it", () => {
+  const h = createHarness();
+  h.speech.preload(14);
+  assert.equal(h.audios.length, 1);
+  const audio = h.audios[0];
+  assert.ok(audio.src.endsWith("/14.mp3"));
+  assert.equal(audio.preload, "auto");
+  assert.equal(audio.loads, 1);
+  assert.equal(audio.plays, 0);
+  assert.equal(h.isPlaying(), false);
+  h.speech.preload(14);
+  h.speech.speak(14, "quatorze", { rate: 0.9 });
+  assert.equal(h.audios.length, 1);
+  assert.equal(audio.plays, 1);
+  assert.equal(audio.playbackRate, 0.9);
+  audio.currentTime = 1;
+  audio.onended();
+  assert.equal(h.isPlaying(), false);
+  h.speech.speak(14, "quatorze");
+  assert.equal(h.audios.length, 1);
+  assert.equal(audio.loads, 1);
+  assert.equal(audio.currentTime, 0);
+  assert.equal(audio.plays, 2);
+});
+
+test("changing the target releases the previous recording; unmount releases the last one", () => {
+  const h = createHarness();
+  h.speech.preload(14);
+  h.speech.speak(14, "quatorze");
+  const staleError = h.audios[0].onerror;
+  h.speech.preload(15);
+  assert.equal(h.audios[0].src, "");
+  assert.ok(h.audios[0].pauses > 0);
+  assert.ok(h.audios[1].src.endsWith("/15.mp3"));
+  staleError();
+  h.runTimers(50);
+  assert.equal(h.spoken.length, 0);
+  h.unmount();
+  assert.equal(h.audios[1].src, "");
+});
+
+test("failed preload retries on click, then falls back once on media failure", async () => {
+  const h = createHarness();
+  h.speech.preload(14);
+  h.audios[0].error = { code: 2 };
+  h.speech.speak(14, "quatorze");
+  assert.equal(h.audios.length, 2);
+  const audio = h.audios[1];
+  audio.onerror();
+  h.runTimers(3000);
+  h.runTimers(50);
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.spoken[0].text, "quatorze");
+  assert.equal(h.spoken[0].lang, "fr-FR");
+  assert.ok(audio.pauses > 0);
+  h.spoken[0].onend();
+  assert.equal(h.isPlaying(), false);
+});
+
+test("a stalled load falls back, and cancel prevents delayed speech", () => {
+  const h = createHarness();
+  h.speech.speak(14, "quatorze");
+  h.runTimers(3000);
+  h.speech.cancel();
+  h.runTimers(50);
+  assert.equal(h.spoken.length, 0);
+  assert.equal(h.isPlaying(), false);
+});
+
+test("successful playback clears the load timeout", () => {
+  const h = createHarness();
+  h.speech.speak(14, "quatorze");
+  h.audios[0].onplaying();
+  h.runTimers(3000);
+  h.runTimers(50);
+  assert.equal(h.spoken.length, 0);
+});
+
+test("browser playback blocking allows another tap without speech fallback", async () => {
+  const h = createHarness();
+  h.speech.preload(14);
+  h.audios[0].rejection = new DOMException("Gesture required", "NotAllowedError");
+  h.speech.speak(14, "quatorze");
+  await Promise.resolve();
+  assert.equal(h.isPlaying(), false);
+  h.runTimers(3000);
+  h.runTimers(50);
+  assert.equal(h.spoken.length, 0);
+});
+
+// A small render/effect runner tests the controller's actual preload triggers.
+const createPracticeHarness = () => {
+  const slots: any[] = [];
+  const effects: (() => void)[] = [];
+  const timers = new Map<number, () => void>();
+  const preloaded: (number | null)[] = [];
+  let cursor = 0;
+  let dirty = false;
+  let timerId = 0;
+  const sameDeps = (a: unknown[], b: unknown[]) =>
+    a?.length === b?.length && a.every((value, index) => Object.is(value, b[index]));
+  const useEffect = (effect: () => (() => void) | void, deps: unknown[]) => {
+    const index = cursor++;
+    const previous = slots[index];
+    if (previous && sameDeps(previous.deps, deps)) return;
+    effects.push(() => {
+      previous?.cleanup?.();
+      slots[index] = { deps, cleanup: effect() };
+    });
+  };
+  const react = {
+    useState: (initial: unknown) => {
+      const index = cursor++;
+      slots[index] ??= { value: initial };
+      return [slots[index].value, (value: unknown) => {
+        if (Object.is(slots[index].value, value)) return;
+        slots[index].value = value;
+        dirty = true;
+      }];
+    },
+    useRef: (current: unknown) => {
+      const index = cursor++;
+      return slots[index] ??= { current };
+    },
+    useCallback: (callback: unknown, deps: unknown[]) => {
+      const index = cursor++;
+      if (!slots[index] || !sameDeps(slots[index].deps, deps)) {
+        slots[index] = { callback, deps };
+      }
+      return slots[index].callback;
+    },
+    useEffect,
+    useLayoutEffect: useEffect,
+  };
+  const speech = {
+    isPlaying: false, cancel: () => {}, speak: () => {},
+    preload: (number: number | null) => { preloaded.push(number); },
+  };
+  const module = { exports: {} as any };
+  const code = ts.transpileModule(
+    readFileSync(new URL("../src/hooks/useNumberPractice.ts", import.meta.url), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } },
+  ).outputText;
+  runInNewContext(code, {
+    exports: module.exports,
+    require: (name: string) => {
+      if (name === "react") return react;
+      if (name === "./useFrenchSpeech") return { useFrenchSpeech: () => speech };
+      if (name === "motion/react") return { useReducedMotion: () => true };
+      if (name === "canvas-confetti") return () => {};
+      if (name === "../utils/frenchConverter") return { getFrenchRepresentation };
+      throw new Error(`Unexpected module: ${name}`);
+    },
+    setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
+    clearTimeout: (id: number) => { timers.delete(id); },
+  });
+  let controller: any;
+  const render = () => {
+    let attempts = 0;
+    do {
+      assert.ok(attempts++ < 20, "controller effects must settle");
+      dirty = false;
+      cursor = 0;
+      controller = module.exports.useNumberPractice();
+      effects.splice(0).forEach((effect) => effect());
+    } while (dirty);
+    return controller;
+  };
+  return {
+    render, preloaded,
+    flushTimers: () => {
+      for (const [id, callback] of [...timers]) {
+        timers.delete(id);
+        callback();
+      }
+    },
+  };
+};
+
+test("practice preloads on question display, without waiting for or repeating on answer input", () => {
+  const h = createPracticeHarness();
+  let controller = h.render();
+  assert.equal(h.preloaded.at(-1), controller.currentNumber);
+  const count = h.preloaded.length;
+  controller.handleAnswerInput({ target: { value: "qu" } });
+  controller = h.render();
+  assert.equal(h.preloaded.length, count);
+  const previous = controller.currentNumber;
+  controller.handleNextQuestion();
+  controller = h.render();
+  assert.notEqual(controller.currentNumber, previous);
+  assert.equal(h.preloaded.at(-1), controller.currentNumber);
+});
+
+test("lookup preloads only the final valid value after typing pauses; mode switch cancels it", () => {
+  const h = createPracticeHarness();
+  let controller = h.render();
+  controller.setMode("lookup");
+  controller = h.render();
+  h.preloaded.length = 0;
+  controller.handleLookup({ target: { value: "1" } });
+  controller = h.render();
+  controller.handleLookup({ target: { value: "14" } });
+  controller = h.render();
+  assert.ok(h.preloaded.every((number) => number === null));
+  h.flushTimers();
+  assert.deepEqual(h.preloaded.filter((number) => number !== null), [14]);
+  controller.handleLookup({ target: { value: "15" } });
+  controller = h.render();
+  controller.setMode("test");
+  h.render();
+  const countAfterModeSwitch = h.preloaded.length;
+  h.flushTimers();
+  assert.equal(h.preloaded.length, countAfterModeSwitch);
+});
