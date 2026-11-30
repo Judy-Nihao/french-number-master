@@ -2,11 +2,11 @@
 
 Live demo: https://french-number-master.vercel.app/
 
-A client-side web app for practicing French number dictation.
+A client-side web app for practicing French number spelling and looking up pronunciation.
 
-## Why No API?
+## Browser-based Conversion
 
-French numbers follow fixed composition rules — for example, `quatre-vingt-dix-neuf` (99) literally means "four-twenties-nineteen." Every number from 0 to 999 trillion can be built recursively by algorithm, with no database or external API required. All conversion logic runs entirely in the user's browser.
+French numbers follow fixed composition rules — for example, `quatre-vingt-dix-neuf` (99) literally means "four-twenties-nineteen." Integers from 0 to 999,999,999,999,999 can be built recursively by algorithm. All spelling and IPA conversion runs in the browser, without a database or external conversion API. Audio playback can request recordings from Supabase Storage.
 
 ## Features
 
@@ -14,11 +14,11 @@ French numbers follow fixed composition rules — for example, `quatre-vingt-dix
 - Customizable practice range (0 to 999,999,999,999,999)
 - IPA phonetic transcription
 - Look up the French spelling of any number on demand
-- Text-to-speech playback
+- Recorded pronunciation with browser text-to-speech fallback
 
 ## Speech Technology
 
-Pronunciation uses the browser's Web Speech API, with no API key required. Available French voices and playback quality depend on the browser and device; some voices require a network connection.
+Pronunciation first uses public MP3 recordings from Supabase Storage. The app preloads the current practice number, or a lookup number after typing pauses, and retains the current recording for replay. If a recording is unavailable or fails to load, it falls back to the browser's Web Speech API. Playback requires no API key, and the website does not call a paid speech-generation API. Browser voices and quality depend on the device; some voices require a network connection.
 
 ## Running Locally
 
@@ -31,7 +31,7 @@ npm run dev
 
 ## Tech Stack
 
-React, TypeScript, Vite, Tailwind CSS, Motion, and the Web Speech API.
+React, TypeScript, Vite, Tailwind CSS, Motion, Supabase Storage, and the Web Speech API.
 
 ## Checks and Build
 
@@ -44,11 +44,11 @@ npm run build  # Production build
 
 # French Number Master（中文）
 
-練習法語數字聽寫的純前端網站。
+練習法語數字拼字與查詢發音的前端網站。
 
-## 為什麼不需要 API？
+## 在瀏覽器內轉換
 
-法語數字有固定的拼接邏輯，例如 `quatre-vingt-dix-neuf`（99）是由「四個二十」加「十九」組合而成。整個 0 到 999 兆的數字都可以用演算法遞迴拼出來，完全不需要資料庫或外部 API，所有轉換邏輯都跑在使用者的瀏覽器裡。
+法語數字有固定的拼接邏輯，例如 `quatre-vingt-dix-neuf`（99）是由「四個二十」加「十九」組合而成。0 到 999,999,999,999,999 的整數可用演算法遞迴拼出來。拼字與 IPA 轉換都在瀏覽器內完成，不需要資料庫或外部轉換 API；播放音訊時則可能從 Supabase Storage 下載錄音。
 
 ## 功能
 
@@ -56,11 +56,11 @@ npm run build  # Production build
 - 自訂練習範圍（0 到 999,999,999,999,999）
 - 顯示 IPA 國際音標
 - 直接查詢任意數字的法語寫法
-- 語音朗讀
+- 預存發音音檔，搭配瀏覽器朗讀備援
 
 ## 語音技術
 
-發音使用瀏覽器的 Web Speech API，不需要 API key。可用法語聲音與播放品質依瀏覽器、裝置而異；部分聲音需要網路連線。
+發音優先使用 Supabase Storage 的公開 MP3。網站會預載目前練習題，或在查詢輸入暫停後預載該數字，並保留目前音訊供重播。音檔不可用或載入失敗時，改用瀏覽器的 Web Speech API。播放不需要 API key，網站不呼叫付費語音生成 API。瀏覽器的法語聲音與品質依裝置而異；部分聲音需要網路連線。
 
 ## 本地運行
 
@@ -73,7 +73,7 @@ npm run dev
 
 ## 技術
 
-React、TypeScript、Vite、Tailwind CSS、Motion 與 Web Speech API。
+React、TypeScript、Vite、Tailwind CSS、Motion、Supabase Storage 與 Web Speech API。
 
 ## 檢查與打包
 
