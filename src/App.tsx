@@ -4,7 +4,7 @@ import { Button } from "./components/ui/Button";
 import { AnimatedHeight } from "./components/ui/AnimatedHeight";
 import { Card } from "./components/ui/Card";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
-import { ModeTabs } from "./components/ModeTabs";
+import { DesktopExerciseNavigation, MobileExerciseNavigation } from "./components/ExerciseNavigation";
 import { RangeSettings } from "./components/practice/RangeSettings";
 import { SpellingPanel } from "./components/practice/SpellingPanel";
 import { LookupPanel } from "./components/practice/LookupPanel";
@@ -23,22 +23,24 @@ const App = () => {
       />
       <div
         ref={pageRef}
-        className="min-h-[calc(100vh+var(--keyboard-inset,0px))] bg-app-bg flex flex-col items-center py-6 px-4 md:py-12 md:px-6 overflow-x-clip"
+        className="safe-navigation-space min-h-[calc(100vh+var(--keyboard-inset,0px))] bg-app-bg flex flex-col items-center pt-6 px-4 md:pt-12 md:px-6 lg:pb-12 overflow-x-clip"
       >
-        <div className="w-full max-w-lg flex flex-col gap-4 relative">
+        {/* Unequal auto columns add the sidebar without stretching the original tool card. */}
+        <div className="relative grid w-full max-w-lg grid-cols-1 gap-4 lg:w-auto lg:max-w-none lg:grid-cols-[auto_auto] lg:gap-x-6">
           {/* Header */}
-          <header className="@container relative flex justify-center px-3 md:px-6">
+          <header className="@container relative flex justify-center px-3 md:px-6 lg:col-start-2">
             <h1 className="flex w-fit max-w-full items-baseline gap-2 whitespace-nowrap text-[clamp(0.875rem,5cqi,1.25rem)] leading-tight font-normal tracking-normal text-app-dark">
               <span className="font-mono font-medium">French Number Master</span>
               <span aria-hidden="true" className="font-kaomoji">{"(ﾉ´ з `)ノ"}</span>
             </h1>
           </header>
 
-          <Card variant="tool">
+          <DesktopExerciseNavigation mode={mode} onChange={setMode} />
+          <Card variant="tool" role="group" aria-label="Number practice" className="w-full max-w-lg self-start lg:col-start-2 lg:row-start-2 lg:w-lg">
             {/* Range settings */}
             <RangeSettings {...practice} />
 
-            <div ref={alignmentRef}>
+            <div ref={alignmentRef} id="practice-content">
               {/* Main Exercise Card */}
               <Card data-mode={mode === "test" ? "spelling" : "lookup"}>
                 <AnimatedHeight>
@@ -88,9 +90,9 @@ const App = () => {
                 )}
               </AnimatedHeight>
             </div>
-            <ModeTabs mode={mode} onChange={setMode} />
           </Card>
         </div>
+        <MobileExerciseNavigation mode={mode} onChange={setMode} />
       </div>
     </MotionConfig>
   );

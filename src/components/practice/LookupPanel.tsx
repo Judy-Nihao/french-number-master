@@ -26,8 +26,8 @@ export const LookupPanel = ({
 }: LookupPanelProps) => (
   <div
     id="lookup-panel"
-    role="tabpanel"
-    aria-labelledby="lookup-tab"
+    role="region"
+    aria-label="Number lookup"
     tabIndex={0}
     className="exercise-question flex flex-col gap-6 p-6 md:px-8 md:py-10"
   >

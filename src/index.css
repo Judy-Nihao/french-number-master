@@ -50,6 +50,25 @@
 :root {
   --border-width-control: 1px;
   --border-width-surface: 2px;
+  /* Runtime device inset shared by fixed navigation, its sheet, and page clearance. */
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Intrinsic safe-area geometry has no fixed Tailwind spacing equivalent. */
+@utility safe-navigation-bottom {
+  bottom: max(1rem, var(--safe-area-bottom));
+}
+
+@utility safe-navigation-space {
+  padding-bottom: calc(6rem + var(--safe-area-bottom));
+}
+
+@utility safe-sheet-bottom {
+  padding-bottom: max(1rem, var(--safe-area-bottom));
+}
+
+:root:has(.exercise-menu[open]) {
+  overflow: hidden;
 }
 
 @utility control-focus {

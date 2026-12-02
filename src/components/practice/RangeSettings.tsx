@@ -1,7 +1,7 @@
 import { NumberInput } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Settings2 } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { PracticeController } from "../../hooks/useNumberPractice";
 
@@ -73,7 +73,7 @@ export const RangeSettings = ({
             "bg-app-primary border-app-dark/30 enabled:hover:bg-app-primary/85 enabled:active:bg-app-primary/70",
         )}
       >
-        <Settings2 size={16} aria-hidden="true" />
+        <SlidersHorizontal size={16} aria-hidden="true" />
         <span className="grid" aria-live="polite" aria-atomic="true">
           <span
             aria-hidden="true"

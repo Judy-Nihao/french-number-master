@@ -44,7 +44,7 @@ export const SpellingPanel = ({
   handleCompositionUpdate,
   dismissKeyboardHint,
 }: SpellingPanelProps) => (
-  <div id="test-panel" role="tabpanel" aria-labelledby="test-tab" tabIndex={0}>
+  <div id="test-panel" role="region" aria-label="Write French practice" tabIndex={0}>
     <div className="exercise-question p-6 flex flex-col gap-2 items-center relative z-10">
       <div className="@container w-full flex justify-center py-1">
         {/* The number key replays this Motion entrance for each new question. */}
