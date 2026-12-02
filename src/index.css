@@ -14,9 +14,9 @@
 
   --spacing-control: 2.75rem;
 
-  --radius-card: 2rem;
-  --radius-card-inner: 1.5rem;
-  --radius-field: 1rem;
+  --radius-card: 1.5rem;
+  --radius-card-inner: 1rem;
+  --radius-field: 0.75rem;
   --radius-pill: calc(infinity * 1px);
 
   --font-display: "Fraunces", Georgia, serif;

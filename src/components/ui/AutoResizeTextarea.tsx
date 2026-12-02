@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type { ComponentPropsWithRef } from "react";
 import { cn } from "../../lib/utils";
 import { inputVariants, inputStates, type InputState } from "./Input";
@@ -15,7 +15,6 @@ export const AutoResizeTextarea = ({
   ...props
 }: AutoResizeTextareaProps) => {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [multiline, setMultiline] = useState(false);
   useImperativeHandle(ref, () => fieldRef.current!);
 
   useLayoutEffect(() => {
@@ -27,13 +26,8 @@ export const AutoResizeTextarea = ({
       // Content and font metrics determine the height at runtime; static Tailwind classes cannot measure scrollHeight.
       field.style.height = "auto";
       const style = getComputedStyle(field);
-      const padding =
-        parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
       const border =
         parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-      setMultiline(
-        field.scrollHeight > parseFloat(style.lineHeight) + padding + 1,
-      );
       field.style.height = `${field.scrollHeight + border}px`;
     };
     resize();
@@ -63,7 +57,6 @@ export const AutoResizeTextarea = ({
         inputVariants.answer,
         inputStates[state],
         "block resize-none overflow-hidden transition-colors wrap-anywhere",
-        multiline ? "rounded-field" : "rounded-pill",
         className,
       )}
     />
