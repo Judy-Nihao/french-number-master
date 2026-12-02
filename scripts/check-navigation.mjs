@@ -11,6 +11,11 @@ const run = (...args) => execFileSync(cli, [`-s=${session}`, ...args], { stdio: 
 const checks = `async (page) => {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   await page.route("**/*.supabase.co/**", (route) => route.fulfill({ status: 404, body: "mock missing audio" }));
+  // Device speech is a boundary double: browser checks must not make sound.
+  await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", {
+    configurable: true,
+    value: { cancel: () => {}, getVoices: () => [], speak: (utterance) => setTimeout(() => utterance.onend?.(), 0) },
+  }));
   await page.goto(${JSON.stringify(url)});
   const sidebar = page.getByRole("navigation", { name: "Exercise navigation", exact: true });
   const exercise = page.getByRole("region", { name: "Write French practice" });
@@ -84,8 +89,23 @@ const checks = `async (page) => {
   const lookup = page.getByRole("textbox", { name: "Enter a number" });
   await lookup.fill("19");
   await page.getByText("dix-neuf", { exact: true }).waitFor();
+  const speechToast = page.getByText("Recording unavailable. Using your device’s French voice.", { exact: true });
+  check(await speechToast.count() === 0, "Silent preload must not show a fallback notice");
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await speechToast.waitFor();
+  check(await speechToast.count() === 1, "One fallback must show one toast");
+  const toastText = await speechToast.innerText();
+  check(![String.fromCharCode(36, 123), "undefined", "[object"].some((text) => toastText.includes(text)), "Toast has unresolved content");
+  await page.getByRole("button", { name: "Dismiss audio notice" }).click();
+  await speechToast.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await speechToast.waitFor();
+  await speechToast.waitFor({ state: "hidden", timeout: 7000 });
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await speechToast.waitFor();
   check(await page.getByRole("textbox", { name: "Minimum practice number" }).isDisabled(), "Lookup must disable practice range");
   await sidebar.getByRole("button", { name: /Write French/ }).click();
+  await speechToast.waitFor({ state: "hidden" });
   check(await answer.inputValue() === "bonjour", "Mode switching lost the answer draft");
 
   for (const width of [320, 390, 768, 1023]) {
@@ -116,6 +136,11 @@ const checks = `async (page) => {
   await dialog.waitFor({ state: "hidden" });
   check(await lookup.inputValue() === "19", "Mobile mode switching lost lookup input");
   check(await trigger.getAttribute("aria-label") === "Choose exercise: Lookup", "Selector does not show current mode");
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await speechToast.waitFor();
+  const mobileToast = await speechToast.locator("..").boundingBox();
+  check(mobileToast.x >= 0 && mobileToast.x + mobileToast.width <= 390 && mobileToast.y >= 0 && mobileToast.y + mobileToast.height < (await trigger.boundingBox()).y, "Mobile toast overlaps navigation or exceeds the viewport");
+  await page.getByRole("button", { name: "Dismiss audio notice" }).click();
   await trigger.click();
   await page.mouse.click(5, 5);
   await dialog.waitFor({ state: "hidden" });
@@ -168,7 +193,7 @@ const checks = `async (page) => {
 try {
   run("open", "about:blank");
   run("run-code", checks);
-  console.log("PASS: responsive navigation, original card widths, focus, disabled modes, drafts, answers and long content");
+  console.log("PASS: responsive navigation, card proportions, focus, answers, long content and speech fallback toast");
 } finally {
   run("close");
 }

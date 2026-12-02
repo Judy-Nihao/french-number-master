@@ -30,7 +30,10 @@ export const useNumberPractice = () => {
   const [feedback, setFeedback] = useState<"correct" | "incorrect" | null>(
     null,
   );
-  const { isPlaying, speak, cancel, preload } = useFrenchSpeech();
+  const [speechNotice, setSpeechNotice] = useState(0);
+  const { isPlaying, speak, cancel, preload } = useFrenchSpeech({
+    onFallback: () => setSpeechNotice((notice) => notice + 1),
+  });
   const [lookupValue, setLookupValue] = useState<string>("");
   const [lookupResult, setLookupResult] = useState<FrenchRepresentation | null>(
     null,
@@ -38,6 +41,7 @@ export const useNumberPractice = () => {
   const [mode, setMode] = useState<PracticeMode>("test");
   useEffect(() => {
     cancel();
+    setSpeechNotice(0);
   }, [currentNumber, lookupValue, mode, cancel]);
   useEffect(() => {
     if (mode === "test") {
@@ -268,6 +272,7 @@ export const useNumberPractice = () => {
     userInput,
     feedback,
     isPlaying,
+    speechNotice,
     lookupValue,
     lookupResult,
     mode,

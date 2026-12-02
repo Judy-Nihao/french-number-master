@@ -7,7 +7,7 @@ export const NUMBER_AUDIO_BASE_URL =
 export const getNumberAudioUrl = (number: number) =>
   `${NUMBER_AUDIO_BASE_URL}/${number}.mp3`;
 
-export const useFrenchSpeech = () => {
+export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const activeRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -125,6 +125,7 @@ export const useFrenchSpeech = () => {
         };
         try {
           synth.speak(utterance);
+          onFallback?.();
           if (resume && synth.paused) synth.resume();
         } catch {
           finish();

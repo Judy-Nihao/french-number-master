@@ -1,4 +1,5 @@
 import { FloatingNotice } from "./components/practice/FloatingNotice";
+import { SpeechFallbackToast } from "./components/practice/SpeechFallbackToast";
 import { ArrowRight } from "lucide-react";
 import { Button } from "./components/ui/Button";
 import { AnimatedHeight } from "./components/ui/AnimatedHeight";
@@ -17,6 +18,7 @@ const App = () => {
   const { pageRef, alignmentRef } = useKeyboardViewport(mode);
   return (
     <MotionConfig reducedMotion="user">
+      <SpeechFallbackToast noticeId={practice.speechNotice} />
       <FloatingNotice
         message="Switch to a Latin alphabet keyboard."
         visible={practice.keyboardHint}

@@ -14,6 +14,7 @@ const createHarness = () => {
   const timers = new Map<number, { callback: () => void; delay: number }>();
   let timerId = 0;
   let playing = false;
+  let fallbackNotices = 0;
   const audioConstructor = new Proxy(Object, {
     construct: (_target, args) => {
       const audio = {
@@ -61,7 +62,7 @@ const createHarness = () => {
     },
     clearTimeout: (id: number) => { timers.delete(id); },
   });
-  const speech = module.exports.useFrenchSpeech();
+  const speech = module.exports.useFrenchSpeech({ onFallback: () => { fallbackNotices += 1; } });
   const runTimers = (delay: number) => {
     for (const [id, timer] of [...timers]) {
       if (timer.delay !== delay) continue;
@@ -72,6 +73,7 @@ const createHarness = () => {
   return {
     speech, audios, spoken, runTimers,
     isPlaying: () => playing,
+    fallbackNotices: () => fallbackNotices,
     unmount: () => { cleanups.forEach((cleanup) => cleanup?.()); },
   };
 };
@@ -85,6 +87,7 @@ test("preload requests the current recording silently, and playback/replay reuse
   assert.equal(audio.preload, "auto");
   assert.equal(audio.loads, 1);
   assert.equal(audio.plays, 0);
+  assert.equal(h.fallbackNotices(), 0);
   assert.equal(h.isPlaying(), false);
   h.speech.preload(14);
   h.speech.speak(14, "quatorze", { rate: 0.9 });
@@ -99,6 +102,7 @@ test("preload requests the current recording silently, and playback/replay reuse
   assert.equal(audio.loads, 1);
   assert.equal(audio.currentTime, 0);
   assert.equal(audio.plays, 2);
+  assert.equal(h.fallbackNotices(), 0);
 });
 
 test("changing the target releases the previous recording; unmount releases the last one", () => {
@@ -130,6 +134,7 @@ test("failed preload retries on click, then falls back once on media failure", a
   assert.equal(h.spoken.length, 1);
   assert.equal(h.spoken[0].text, "quatorze");
   assert.equal(h.spoken[0].lang, "fr-FR");
+  assert.equal(h.fallbackNotices(), 1);
   assert.ok(audio.pauses > 0);
   h.spoken[0].onend();
   assert.equal(h.isPlaying(), false);
@@ -143,6 +148,19 @@ test("a stalled load falls back, and cancel prevents delayed speech", () => {
   h.runTimers(50);
   assert.equal(h.spoken.length, 0);
   assert.equal(h.isPlaying(), false);
+  assert.equal(h.fallbackNotices(), 0);
+});
+
+test("a load timeout notifies once when device speech is requested", () => {
+  const h = createHarness();
+  h.speech.speak(14, "quatorze");
+  const staleError = h.audios[0].onerror;
+  h.runTimers(3000);
+  staleError();
+  assert.equal(h.fallbackNotices(), 0);
+  h.runTimers(50);
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.fallbackNotices(), 1);
 });
 
 test("successful playback clears the load timeout", () => {
@@ -152,6 +170,7 @@ test("successful playback clears the load timeout", () => {
   h.runTimers(3000);
   h.runTimers(50);
   assert.equal(h.spoken.length, 0);
+  assert.equal(h.fallbackNotices(), 0);
 });
 
 test("browser playback blocking allows another tap without speech fallback", async () => {
