@@ -16,3 +16,6 @@ coverage/
 
 # Locally generated speech audio and generation metadata
 /assets/audio-generated/
+
+# Local browser verification artifacts
+/.playwright-cli/

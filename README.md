@@ -15,6 +15,9 @@ French numbers follow fixed composition rules — for example, `quatre-vingt-dix
 - IPA phonetic transcription
 - Look up the French spelling of any number on demand
 - Recorded pronunciation with browser text-to-speech fallback
+- Desktop exercise sidebar and a fixed bottom exercise menu on mobile
+
+Write French and Lookup are available. Write Number and Listen & Choose are marked “Coming soon”. The mobile menu supports keyboard focus, Escape, and outside-click dismissal.
 
 ## Speech Technology
 
@@ -57,6 +60,9 @@ npm run build  # Production build
 - 顯示 IPA 國際音標
 - 直接查詢任意數字的法語寫法
 - 預存發音音檔，搭配瀏覽器朗讀備援
+- 桌面題型側欄與手機固定底部選單
+
+目前可用 Write French 與 Lookup；Write Number 和 Listen & Choose 標示為「Coming soon」。手機選單支援鍵盤焦點、Esc 及點擊背景關閉。
 
 ## 語音技術
 
