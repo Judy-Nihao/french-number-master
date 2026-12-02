@@ -57,8 +57,12 @@ export const MobileExerciseNavigation = ({ mode, onChange }: NavigationProps) =>
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
 
-  const close = () => dialogRef.current?.close();
+  // Keep the native modal and focus trap active until the exit animation finishes.
+  const close = () => {
+    if (dialogRef.current?.open) setIsClosing(true);
+  };
 
   useEffect(() => {
     // Read CSS visibility instead of duplicating Tailwind's desktop breakpoint in JS.
@@ -72,6 +76,7 @@ export const MobileExerciseNavigation = ({ mode, onChange }: NavigationProps) =>
   }, []);
 
   const open = () => {
+    setIsClosing(false);
     dialogRef.current?.showModal();
     setIsOpen(true);
     dialogRef.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus({ preventScroll: true });
@@ -103,9 +108,21 @@ export const MobileExerciseNavigation = ({ mode, onChange }: NavigationProps) =>
         <dialog
           ref={dialogRef}
           id="exercise-menu"
+          data-closing={isClosing}
           aria-labelledby="exercise-menu-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            close();
+          }}
+          onAnimationEnd={(event) => {
+            // Ignore animations from the backdrop or child controls.
+            if (event.target === event.currentTarget && event.animationName === "exercise-sheet-exit") {
+              event.currentTarget.close();
+            }
+          }}
           onClose={() => {
             setIsOpen(false);
+            setIsClosing(false);
             if (triggerRef.current?.getClientRects().length) triggerRef.current.focus({ preventScroll: true });
             else document.querySelector<HTMLButtonElement>('nav[aria-label="Exercise navigation"] [aria-current="page"]')?.focus({ preventScroll: true });
           }}

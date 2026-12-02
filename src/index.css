@@ -71,6 +71,51 @@
   overflow: hidden;
 }
 
+/* Animate within the native top layer; close() runs only after the sheet exits. */
+.exercise-menu[open] {
+  animation: exercise-sheet-enter 250ms ease-out both;
+}
+
+.exercise-menu[open]::backdrop {
+  animation: exercise-backdrop-enter 250ms ease-out both;
+}
+
+.exercise-menu[open][data-closing="true"] {
+  animation: exercise-sheet-exit 200ms ease-in both;
+}
+
+.exercise-menu[open][data-closing="true"]::backdrop {
+  animation: exercise-backdrop-exit 200ms ease-in both;
+}
+
+@keyframes exercise-sheet-enter {
+  from { translate: 0 100%; }
+  to { translate: 0 0; }
+}
+
+@keyframes exercise-sheet-exit {
+  from { translate: 0 0; }
+  to { translate: 0 100%; }
+}
+
+@keyframes exercise-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes exercise-backdrop-exit {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exercise-menu[open][data-closing],
+  .exercise-menu[open][data-closing]::backdrop {
+    /* Keep animationend so the modal still closes without visible travel. */
+    animation-duration: 1ms;
+  }
+}
+
 @utility control-focus {
   outline: 2px solid var(--color-app-dark);
   outline-offset: 2px;

@@ -12,12 +12,45 @@ const checks = `async (page) => {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   await page.route("**/*.supabase.co/**", (route) => route.fulfill({ status: 404, body: "mock missing audio" }));
   await page.goto(${JSON.stringify(url)});
-  await page.emulateMedia({ reducedMotion: "reduce" });
   const sidebar = page.getByRole("navigation", { name: "Exercise navigation", exact: true });
   const exercise = page.getByRole("region", { name: "Write French practice" });
   const tool = page.getByRole("group", { name: "Number practice", exact: true });
   const trigger = page.getByRole("button", { name: /^Choose exercise:/ });
   const dialog = page.getByRole("dialog", { name: "Choose an exercise" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Freeze actual CSS animations halfway to verify visible travel, not just class names.
+  await page.locator("dialog").evaluate((node) => node.addEventListener("animationstart", () => {
+    for (const animation of node.getAnimations()) {
+      animation.pause();
+      animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
+    }
+  }));
+  const checkMidpoint = async (label) => {
+    const sample = await dialog.evaluate((node) => ({
+      open: node.open,
+      y: node.getBoundingClientRect().y,
+      restingY: innerHeight - node.offsetHeight,
+      viewport: innerHeight,
+      backdrop: Number(getComputedStyle(node, "::backdrop").opacity),
+      animations: node.getAnimations().length,
+    }));
+    check(sample.animations > 0, label + " jumps instantly without animation");
+    check(sample.open && sample.y > sample.restingY && sample.y < sample.viewport, label + " has no visible slide midpoint");
+    check(sample.backdrop > 0 && sample.backdrop < 1, label + " backdrop does not fade");
+  };
+  await trigger.click();
+  await page.waitForTimeout(50);
+  await checkMidpoint("Opening drawer");
+  await dialog.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(50);
+  await checkMidpoint("Closing drawer");
+  await dialog.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()));
+  await dialog.waitFor({ state: "hidden" });
+  check(await trigger.evaluate((node) => node === document.activeElement), "Animated close lost trigger focus");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
   const getMetrics = async () => {
     const card = await tool.boundingBox();
     const question = await exercise.boundingBox();
@@ -110,6 +143,7 @@ const checks = `async (page) => {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long answer overflow");
   await page.setViewportSize({ width: 390, height: 600 });
   await trigger.click();
+  await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
   const sheet = await dialog.boundingBox();
   check(sheet.y >= 0 && sheet.y + sheet.height <= 601, "Sheet exceeds short viewport");
   await page.keyboard.press("Escape");
