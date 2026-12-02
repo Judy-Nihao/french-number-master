@@ -89,7 +89,7 @@ const checks = `async (page) => {
   const lookup = page.getByRole("textbox", { name: "Enter a number" });
   await lookup.fill("19");
   await page.getByText("dix-neuf", { exact: true }).waitFor();
-  const speechToast = page.getByText("Recording unavailable. Using your device’s French voice.", { exact: true });
+  const speechToast = page.getByText("Using your device’s French voice.", { exact: true });
   check(await speechToast.count() === 0, "Silent preload must not show a fallback notice");
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
   await speechToast.waitFor();

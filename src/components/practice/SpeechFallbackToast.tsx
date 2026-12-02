@@ -16,7 +16,7 @@ export const SpeechFallbackToast = ({ noticeId }: { noticeId: number }) => {
       {visible && (
         <div className="speech-toast pointer-events-auto flex items-center gap-3 rounded-field border-control border-app-border bg-app-shell p-3 text-sm text-app-dark shadow-elevation-panel">
           <Volume2 size={20} aria-hidden="true" className="shrink-0" />
-          <p className="flex-1">Recording unavailable. Using your device’s French voice.</p>
+          <p className="flex-1">Using your device’s French voice.</p>
           <button type="button" aria-label="Dismiss audio notice" onClick={() => setVisible(false)} className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-pill hover:bg-app-control-hover focus-visible:control-focus">
             <X size={18} aria-hidden="true" />
           </button>
