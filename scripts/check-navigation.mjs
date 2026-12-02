@@ -66,7 +66,15 @@ const checks = `async (page) => {
     check(Math.abs(card.width - 512) < 1, "Practice card was stretched at " + width);
     check(Math.abs(question.width - 462) < 1, "Question width changed at " + width);
     check(Math.abs((title.x + title.width / 2) - (card.x + card.width / 2)) < 1, "Product title is not centered on the practice card");
+    const workspace = await tool.evaluate((node) => {
+      const rect = node.parentElement.getBoundingClientRect();
+      return { top: rect.top, height: rect.height, viewport: innerHeight };
+    });
+    check(Math.abs(workspace.top + workspace.height / 2 - workspace.viewport / 2) < 1, "Desktop workspace is not vertically centered at " + width);
   }
+  await page.setViewportSize({ width: 1440, height: 400 });
+  check((await page.getByRole("heading", { level: 1 }).boundingBox()).y >= 0, "Short desktop viewport clips the title");
+  await page.setViewportSize({ width: 1440, height: 1000 });
   check(await sidebar.getByRole("button", { name: /Write Number/ }).isDisabled(), "Unfinished number exercise is enabled");
   check(await sidebar.getByRole("button", { name: /Listen & Choose/ }).isDisabled(), "Unfinished listening exercise is enabled");
 
@@ -81,6 +89,10 @@ const checks = `async (page) => {
   check(await answer.inputValue() === "bonjour", "Mode switching lost the answer draft");
 
   for (const width of [320, 390, 768, 1023]) {
+    await page.setViewportSize({ width, height: 844 });
+    const mobileTop = (await page.getByRole("heading", { level: 1 }).boundingBox()).y;
+    await page.setViewportSize({ width, height: 1000 });
+    check(Math.abs((await page.getByRole("heading", { level: 1 }).boundingBox()).y - mobileTop) < 1, "Mobile content must remain top-aligned");
     await page.setViewportSize({ width, height: 844 });
     check(!await sidebar.isVisible(), "Sidebar must collapse below desktop width");
     check(await trigger.isVisible(), "Mobile exercise selector is missing");

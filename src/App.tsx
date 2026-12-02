@@ -26,7 +26,7 @@ const App = () => {
         className="safe-navigation-space min-h-[calc(100vh+var(--keyboard-inset,0px))] bg-app-bg flex flex-col items-center pt-6 px-4 md:pt-12 md:px-6 lg:pb-12 overflow-x-clip"
       >
         {/* Unequal auto columns add the sidebar without stretching the original tool card. */}
-        <div className="relative grid w-full max-w-lg grid-cols-1 gap-4 lg:w-auto lg:max-w-none lg:grid-cols-[auto_auto] lg:gap-x-6">
+        <div className="relative grid w-full max-w-lg grid-cols-1 gap-4 lg:my-auto lg:w-auto lg:max-w-none lg:grid-cols-[auto_auto] lg:gap-x-6">
           {/* Header */}
           <header className="@container relative flex justify-center px-3 md:px-6 lg:col-start-2">
             <h1 className="flex w-fit max-w-full items-baseline gap-2 whitespace-nowrap text-[clamp(0.875rem,5cqi,1.25rem)] leading-tight font-normal tracking-normal text-app-dark">
