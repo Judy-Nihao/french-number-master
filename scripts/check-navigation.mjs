@@ -104,6 +104,7 @@ const checks = `async (page) => {
     check(Math.abs(rangeStyles.minWidth - rangeStyles.maxWidth) < 0.1, "Range inputs must have equal widths");
     check(Math.abs(geometry.minimumLeft) < 0.1 && Math.abs(geometry.updateRight) < 0.1, "Range controls must share the question card edges");
   };
+  let selectedDesktopColor;
   const getMetrics = async () => {
     const card = await tool.boundingBox();
     const title = await page.getByRole("heading", { level: 1 }).boundingBox();
@@ -117,7 +118,15 @@ const checks = `async (page) => {
     // The narrower desktop revision preserves the shared inset while reducing the shell width.
     check(Math.abs(card.width - 448) < 1, "Practice card was stretched at " + width);
     await checkNestedGeometry();
-    check(Math.abs(title.x - (await sidebar.boundingBox()).x) < 1, "Product title must align with the sidebar left edge");
+    check(await sidebar.locator("svg").count() === 0, "Desktop navigation must be text only");
+    check(await sidebar.getByText("Coming soon", { exact: true }).count() === 0, "Desktop navigation must omit Coming soon labels");
+    selectedDesktopColor = await sidebar.locator('[aria-current="page"]').evaluate((node) => getComputedStyle(node).backgroundColor);
+    check(selectedDesktopColor === await page.evaluate(() => {
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--color-app-answer").trim();
+      const canvas = document.createElement("canvas");const ctx = canvas.getContext("2d");ctx.fillStyle = color;ctx.fillRect(0,0,1,1);const [r,g,b] = ctx.getImageData(0,0,1,1).data;return "rgb("+r+", "+g+", "+b+")";
+    }), "Desktop selection must use the shared pale-green surface");
+    const navBounds = await sidebar.boundingBox();
+    check(Math.abs(title.x + title.width / 2 - (navBounds.x + card.x + card.width) / 2) < 1, "Product title must be centered over the whole workspace");
     const workspace = await tool.evaluate((node) => {
       const rect = node.parentElement.getBoundingClientRect();
       return { top: rect.top, height: rect.height, viewport: innerHeight };
@@ -181,6 +190,7 @@ const checks = `async (page) => {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow at " + width);
     await trigger.click();
     await dialog.waitFor();
+    check(await dialog.locator('[aria-current="page"]').evaluate((node) => getComputedStyle(node).backgroundColor) === selectedDesktopColor, "Desktop and mobile selection colors must match");
     check(await dialog.getByRole("button", { name: /Spelling → Number/ }).isDisabled(), "Coming soon row must stay disabled");
     check(await dialog.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Coming soon row must stay disabled");
     await page.keyboard.press("Tab");

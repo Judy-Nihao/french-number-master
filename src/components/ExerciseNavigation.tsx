@@ -41,24 +41,21 @@ const ExerciseList = ({
               if (entry.available) onChange(entry.mode);
             }}
             className={cn(
-              "flex min-h-14 w-full items-center gap-3 rounded-field px-3 py-3 text-left transition-colors focus-visible:control-focus lg:grid lg:grid-cols-[auto_1fr] lg:gap-y-1",
+              "flex min-h-14 w-full items-center gap-3 rounded-field px-3 py-3 text-left transition-colors focus-visible:control-focus",
               entry.available
                 ? "cursor-pointer enabled:hover:bg-app-control-hover enabled:active:bg-app-control-active"
                 : "cursor-not-allowed bg-app-bg text-app-dark/65",
               entry.id === "lookup" &&
                 "border-control border-app-border bg-app-card",
-              selected &&
-                (mobile
-                  ? "bg-app-answer"
-                  : "bg-app-dark text-app-card enabled:hover:bg-app-dark/90 enabled:active:bg-app-dark/85"),
+              selected && "bg-app-answer text-app-dark enabled:hover:bg-app-answer enabled:active:bg-app-answer",
             )}
           >
-            <Icon size={22} aria-hidden="true" className="shrink-0" />
+            {mobile && <Icon size={22} aria-hidden="true" className="shrink-0" />}
             <span className="min-w-0 flex-1 text-sm font-semibold">
               {entry.label}
             </span>
-            {!entry.available && (
-              <span className="shrink-0 text-xs lg:col-start-2">
+            {!entry.available && mobile && (
+              <span className="shrink-0 text-xs">
                 Coming soon
               </span>
             )}

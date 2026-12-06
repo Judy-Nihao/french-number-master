@@ -17,7 +17,7 @@ French numbers follow fixed composition rules — for example, `quatre-vingt-dix
 - Recorded pronunciation with browser text-to-speech fallback
 - Desktop exercise sidebar and a fixed bottom exercise menu on mobile
 
-Number → Spelling and Lookup are available. Spelling → Number and Listening → Number are marked “Coming soon”. The mobile menu supports keyboard focus, Escape, and outside-click dismissal.
+Number → Spelling and Lookup are available. Spelling → Number and Listening → Number are planned and disabled; the mobile menu labels them “Coming soon”. The mobile menu supports keyboard focus, Escape, and outside-click dismissal.
 
 ## Speech Technology
 
@@ -62,7 +62,7 @@ npm run build  # Production build
 - 預存發音音檔，搭配瀏覽器朗讀備援
 - 桌面題型側欄與手機固定底部選單
 
-目前可用 Number → Spelling 與 Lookup；Spelling → Number 和 Listening → Number 標示為「Coming soon」。手機選單支援鍵盤焦點、Esc 及點擊背景關閉。
+目前可用 Number → Spelling 與 Lookup；Spelling → Number 和 Listening → Number 尚未開放，手機選單標示為「Coming soon」。手機選單支援鍵盤焦點、Esc 及點擊背景關閉。
 
 ## 語音技術
 
