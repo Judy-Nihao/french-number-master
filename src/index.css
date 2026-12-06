@@ -8,8 +8,6 @@
   /* Outer cards only: a faint contact edge plus a short, soft ambient lift. */
   --shadow-elevation-control:
     0 1px 2px rgb(24 28 32 / 0.04), 0 8px 24px -12px rgb(24 28 32 / 0.08);
-  --shadow-elevation-action:
-    0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   --shadow-elevation-panel:
     0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 
@@ -31,11 +29,9 @@
   --font-kaomoji: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
 
   --color-app-bg: #eceef0;
-  --color-app-notice: #e1edce;
   --color-app-primary: #a5ce3f;
   --color-app-primary-light: #e6edda;
   --color-app-dark: #07100b;
-  --color-app-text: var(--color-app-dark);
   --color-app-border: #dfe1e4;
   /* Input edges identify the field, so they meet WCAG 1.4.11: 3.06:1 on the shell, 3.22:1 on white. */
   --color-app-input-border: #8a9097;
@@ -50,10 +46,8 @@
   /* Hover must read as interaction, not as the disabled gray (app-bg #eceef0): keep it clearly darker. */
   --color-app-control-hover: #e2e5e1;
   --color-app-control-active: #d5d9d4;
-  --color-app-accent: #ffd54f;
   --color-app-success: #305a25;
   --color-app-red: #b32632;
-  --color-app-error-panel: #f4b6b8;
   --color-app-error-light: #fce8e7;
 }
 
@@ -156,14 +150,9 @@
   border-width: var(--border-width-surface);
 }
 
-@utility border-t-surface {
-  border-top-style: solid;
-  border-top-width: var(--border-width-surface);
-}
-
 body {
   background-color: var(--color-app-bg);
-  color: var(--color-app-text);
+  color: var(--color-app-dark);
   font-family: var(--font-sans);
 }
 

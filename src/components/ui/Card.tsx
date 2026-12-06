@@ -6,8 +6,13 @@ type CardProps = ComponentPropsWithoutRef<"div"> & {
   variant?: CardVariant;
 };
 
+// One outer surface for every top-level panel: practice card, desktop list card and Lookup card.
+// Padding stays per use (16 mobile / 24 desktop), so it is not part of the surface.
+export const panelSurface =
+  "rounded-card border-control border-app-border/60 bg-app-shell shadow-elevation-control";
+
 const variants: Record<CardVariant, string> = {
-  tool: "flex flex-col gap-4 bg-app-shell rounded-card border-control border-app-border/60 shell-padding shadow-elevation-control",
+  tool: `flex flex-col gap-4 shell-padding ${panelSurface}`,
   exercise:
     "exercise-surface shrink-0 rounded-card-inner shadow-elevation-subtle overflow-hidden relative",
   range:

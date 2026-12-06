@@ -153,25 +153,29 @@ export const useNumberPractice = () => {
     generateRandomNumber(exercise);
   };
 
-  const handleLookup = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    if (val === "" || /^\d+$/.test(val)) {
+  // Every typed field shares one gate: accept allowed text and clear the keyboard hint,
+  // or keep the old value and show the hint when another script (e.g. Chinese IME) slipped in.
+  const acceptInput = (value: string, allowed: RegExp, apply: (value: string) => void) => {
+    if (allowed.test(value)) {
       setKeyboardHint(false);
-      setLookupValue(val);
-      if (val !== "") {
-        const num = parseInt(val);
-        if (num <= 999999999999999) {
-          setLookupResult(getFrenchRepresentation(num));
-        } else {
-          setLookupResult({ word: "Trop grand / Too large", ipa: "" });
-        }
-      } else {
-        setLookupResult(null);
-      }
-    } else if (hasNonLatinText(val)) {
+      apply(value);
+    } else if (hasNonLatinText(value)) {
       setKeyboardHint(true);
     }
   };
+  const DIGITS = /^\d*$/;
+
+  const handleLookup = (e: React.ChangeEvent<HTMLInputElement>) =>
+    acceptInput(e.target.value, DIGITS, (val) => {
+      setLookupValue(val);
+      if (val === "") return setLookupResult(null);
+      const num = parseInt(val);
+      setLookupResult(
+        num <= 999999999999999
+          ? getFrenchRepresentation(num)
+          : { word: "Trop grand / Too large", ipa: "" },
+      );
+    });
 
   const playLookupAudio = () => {
     if (lookupResult?.ipa) speak(Number(lookupValue), lookupResult.word);
@@ -179,33 +183,18 @@ export const useNumberPractice = () => {
 
   const handleRangeInput =
     (setter: React.Dispatch<React.SetStateAction<number | string>>) =>
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const val = e.target.value;
-      if (val === "" || /^\d+$/.test(val)) {
-        setKeyboardHint(false);
-        setter(val);
-      } else if (hasNonLatinText(val)) {
-        setKeyboardHint(true);
-      }
-    };
+    (e: React.ChangeEvent<HTMLInputElement>) =>
+      acceptInput(e.target.value, DIGITS, setter);
 
   const handleAnswerInput = (
     e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>,
   ) => {
     if (!exercise) return;
-    const val = e.target.value;
     // Spelling: French letters, spaces, hyphens and accents only, which blocks Chinese input.
     // Number: plain digits only; signs, decimals and separators are never valid answers.
     const allowed =
-      exercise === "number"
-        ? /^\d*$/
-        : /^[a-zA-Z0-9\s\-éàèêëîïôûùçÉÀÈÊËÎÏÔÛÙÇ]*$/;
-    if (allowed.test(val)) {
-      setKeyboardHint(false);
-      updateSession(exercise, { input: val });
-    } else if (hasNonLatinText(val)) {
-      setKeyboardHint(true);
-    }
+      exercise === "number" ? DIGITS : /^[a-zA-Z0-9\s\-éàèêëîïôûùçÉÀÈÊËÎÏÔÛÙÇ]*$/;
+    acceptInput(e.target.value, allowed, (input) => updateSession(exercise, { input }));
   };
 
   const handleUpdateRange = () => {

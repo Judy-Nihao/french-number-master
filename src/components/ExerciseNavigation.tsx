@@ -8,6 +8,7 @@ import {
 import { cn } from "../lib/utils";
 import type { PracticeMode } from "../types";
 import { Button } from "./ui/Button";
+import { panelSurface } from "./ui/Card";
 
 type NavigationProps = {
   mode: PracticeMode;
@@ -69,9 +70,8 @@ const ExerciseList = ({
   </div>
 );
 
-// Same outer corner and 24px shell as the desktop practice card.
-const desktopPanel =
-  "rounded-card border-control border-app-border/60 bg-app-shell comfortable-shell shadow-elevation-control";
+// Same surface and 24px shell as the desktop practice card.
+const desktopPanel = cn(panelSurface, "comfortable-shell");
 
 export const DesktopExerciseNavigation = (props: NavigationProps) => {
   const lookupSelected = props.mode === "lookup";

@@ -12,13 +12,11 @@ const mergeClasses = extendTailwindMerge({
         "rounded-pill",
       ],
       "border-w": ["border-control", "border-surface"],
-      "border-w-t": ["border-t-surface"],
       shadow: [
         {
           shadow: [
             "elevation-subtle",
             "elevation-control",
-            "elevation-action",
             "elevation-panel",
           ],
         },
