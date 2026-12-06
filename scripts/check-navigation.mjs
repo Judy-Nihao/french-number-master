@@ -77,7 +77,14 @@ const checks = `async (page) => {
   check(await trigger.evaluate((node) => node === document.activeElement), "Animated close lost trigger focus");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
+  // Height springs and resizes must settle first: the same card and Next bottoms across two frames.
+  const waitForStableLayout = () => page.waitForFunction(() => new Promise((resolve) => {
+    const sample = () => [...document.querySelectorAll(".exercise-surface, [aria-label='Next question']")].map((el) => el.getBoundingClientRect().bottom).join();
+    const first = sample();
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(first === sample())));
+  }), undefined, { timeout: 3000 });
   const checkNestedGeometry = async () => {
+    await waitForStableLayout();
     const geometry = await tool.evaluate((node) => {
       const inner = node.querySelector(".exercise-surface");
       const outerRect = node.getBoundingClientRect(), innerRect = inner.getBoundingClientRect();
@@ -93,13 +100,23 @@ const checks = `async (page) => {
         updateRight: update.right - innerRect.right,
       };
     });
-    check(Math.abs(geometry.outerRadius - geometry.innerRadius - geometry.left) < 0.1, "Nested corners do not follow the concentric formula: " + JSON.stringify(geometry));
-    check(Math.abs(geometry.left - geometry.right) < 0.1 && Math.abs(geometry.left - geometry.bottom) < 0.1, "Nested card inset differs between adjacent edges");
-    // Compact corners: inner 8 everywhere; outer follows inner + inset (desktop 32, mobile 24).
-    check(Math.abs(geometry.innerRadius - 8) < 0.1, "Inner question card must use the compact 8px corner: " + JSON.stringify(geometry));
-    check(Math.abs(geometry.outerRadius - (await page.evaluate(() => innerWidth) >= 1024 ? 32 : 24)) < 0.1, "Outer panel corner must be 32 on desktop and 24 on mobile: " + JSON.stringify(geometry));
-    const fieldRadii = await tool.evaluate((node) => [...node.querySelectorAll("input, textarea, fieldset button")].map((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius)));
-    check(fieldRadii.length > 0 && fieldRadii.every((radius) => Math.abs(radius - 12) < 0.1), "Inputs and buttons must use the 12px control corner: " + JSON.stringify(fieldRadii));
+    check(Math.abs(geometry.left - geometry.right) < 0.1 && Math.abs(geometry.left - geometry.bottom) < 0.1, "Nested card inset differs between adjacent edges: " + JSON.stringify(geometry));
+    // Shared radius tokens (2026-12-06 board): outer 24 → question card 16 → controls 12; insets 24 desktop / 16 mobile.
+    // Optical step-down, deliberately not outer = inner + inset.
+    const desktop = await page.evaluate(() => innerWidth >= 1024);
+    check(Math.abs(geometry.innerRadius - 16) < 0.1 && Math.abs(geometry.outerRadius - 24) < 0.1 && Math.abs(geometry.left - (desktop ? 24 : 16)) < 0.1, "Outer and question card corners must be 24 and 16 with the original inset: " + JSON.stringify(geometry));
+    const controls = await tool.evaluate((node) => {
+      const card = node.querySelector(".exercise-surface"), cardRect = card.getBoundingClientRect();
+      const shape = (el) => { const rect = el.getBoundingClientRect(); return { radius: parseFloat(getComputedStyle(el).borderTopLeftRadius), height: rect.height, inset: rect.left - cardRect.left }; };
+      return {
+        range: [...node.querySelectorAll("fieldset input, fieldset button")].map(shape),
+        inner: [...card.querySelectorAll("input, textarea, button:not([aria-label*='pronunciation'])")].map(shape),
+      };
+    });
+    // Capsules: the corner reaches half the height. Inner controls keep the original 24px card padding.
+    const control = (c) => Math.abs(c.radius - 12) < 0.1;
+    check(controls.range.length === 3 && controls.range.every(control), "Range controls must use the 12px control corner: " + JSON.stringify(controls.range));
+    check(controls.inner.length > 0 && controls.inner.every((c) => control(c) && Math.abs(c.inset - 24) < 0.1), "Question card controls must use 12px corners and the original 24px padding: " + JSON.stringify(controls.inner));
     const rangeStyles = await tool.locator('fieldset').evaluate((node) => {
       const input = node.querySelector('input'), button = node.querySelector('button');
       return { image: getComputedStyle(input).backgroundImage, shadow: getComputedStyle(button).boxShadow, minWidth: input.getBoundingClientRect().width, maxWidth: node.querySelectorAll('input')[1].getBoundingClientRect().width };
@@ -108,6 +125,22 @@ const checks = `async (page) => {
     check(!rangeStyles.shadow.includes("rgb("), "Update Range must not cast a shadow");
     check(Math.abs(rangeStyles.minWidth - rangeStyles.maxWidth) < 0.1, "Range inputs must have equal widths");
     check(Math.abs(geometry.minimumLeft) < 0.1 && Math.abs(geometry.updateRight) < 0.1, "Range controls must share the question card edges");
+  };
+  const checkAnsweredGeometry = async (state) => {
+    await waitForStableLayout();
+    const g = await tool.evaluate((node) => {
+      const card = node.querySelector(".exercise-surface"), next = node.querySelector('[aria-label="Next question"]');
+      const feedback = document.getElementById("answer-feedback").parentElement;
+      const outer = node.getBoundingClientRect(), n = next.getBoundingClientRect();
+      return {
+        outer: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+        next: parseFloat(getComputedStyle(next).borderBottomLeftRadius),
+        nextBottom: outer.bottom - n.bottom, nextHeight: n.height,
+        gap: card.getBoundingClientRect().bottom - feedback.getBoundingClientRect().bottom,
+      };
+    });
+    check(Math.abs(g.next - 12) < 0.1 && Math.abs(g.nextBottom - 24) < 0.1, state + ": Next must use the 12px control corner on the 24px bottom inset: " + JSON.stringify(g));
+    check(Math.abs(g.gap) < 0.01, state + ": answer feedback must reach the card bottom without a strip: " + JSON.stringify(g));
   };
   let selectedDesktopColor;
   const getMetrics = async () => {
@@ -138,20 +171,41 @@ const checks = `async (page) => {
       return { top: rect.top, height: rect.height, viewport: innerHeight };
     });
     check(Math.abs(workspace.top + workspace.height / 2 - workspace.viewport / 2) < 1, "Desktop workspace is not vertically centered at " + width);
+    // Desktop sidebar = exercise card + a separate Lookup card that is itself the button.
     const navGeometry = await sidebar.evaluate((node) => {
-      const first = node.querySelector('button'), footer = [...node.querySelectorAll('button')].at(-1);
-      const bounds = node.getBoundingClientRect(), start = first.getBoundingClientRect(), end = footer.getBoundingClientRect();
-      return { outer: parseFloat(getComputedStyle(node).borderTopLeftRadius), inner: parseFloat(getComputedStyle(first).borderTopLeftRadius), left: start.left - bounds.left, top: start.top - bounds.top, bottom: bounds.bottom - end.bottom, border: parseFloat(getComputedStyle(footer).borderTopWidth) };
+      const first = node.querySelector("button"), lookup = [...node.querySelectorAll("button")].at(-1);
+      const menu = [...node.children].find((child) => child.contains(first) && child !== lookup);
+      const bounds = node.getBoundingClientRect(), panel = menu.getBoundingClientRect(), start = first.getBoundingClientRect(), look = lookup.getBoundingClientRect();
+      return {
+        outer: parseFloat(getComputedStyle(menu).borderTopLeftRadius),
+        inner: parseFloat(getComputedStyle(first).borderTopLeftRadius),
+        left: start.left - panel.left, top: start.top - panel.top, startY: start.top, rowHeight: start.height,
+        lookupIsCard: lookup.parentElement === node && !menu.contains(lookup),
+        lookupRadius: parseFloat(getComputedStyle(lookup).borderTopLeftRadius),
+        lookupGap: look.top - panel.bottom,
+        lookupBottom: bounds.bottom - look.bottom,
+        lookupNested: lookup.querySelectorAll("button").length,
+      };
     });
-    // List rows are independent 12px controls, not concentric with the 32px panel.
     check(Math.abs(navBounds.width - 224) < 1, "Desktop sidebar must be 224px wide at " + width);
-    check(Math.abs(navGeometry.outer - 32) < 0.1 && Math.abs(navGeometry.inner - 12) < 0.1, "Sidebar must use outer 32 and 12px rows: " + JSON.stringify(navGeometry));
-    const rowLines = await sidebar.locator("button span").evaluateAll((spans) => spans.map((span) => Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight))));
+    check(Math.abs(navGeometry.outer - 24) < 0.1 && Math.abs(navGeometry.inner - 12) < 0.1 && Math.abs(navGeometry.left - 24) < 0.1, "Sidebar must use the 24px shell with 12px rows: " + JSON.stringify(navGeometry));
+    // Count rendered text lines, not box height: the Lookup label box is a 56px row.
+    const rowLines = await sidebar.locator("button span").evaluateAll((spans) => spans.map((span) => {
+      const range = document.createRange(); range.selectNodeContents(span);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    }));
     check(rowLines.every((lines) => lines === 1), "Sidebar labels must stay on one line: " + JSON.stringify(rowLines));
-    check(await sidebar.locator("button").last().evaluate((node) => getComputedStyle(node.parentElement).borderTopWidth === "0px"), "Lookup must be separated by space, not a divider");
-    check(Math.abs(navGeometry.bottom - navGeometry.left) < 0.1 && navGeometry.border > 0, "Lookup must have an outlined footer anchored at the shared inset");
+    // Labels sit in the visual middle of their row, so the space on both sides reads the same.
+    const labelGaps = await sidebar.locator("button span").evaluateAll((spans) => spans.map((span) => {
+      const range = document.createRange(); range.selectNodeContents(span);
+      const text = range.getBoundingClientRect(), row = span.closest("button").getBoundingClientRect();
+      return { left: text.left - row.left, right: row.right - text.right };
+    }));
+    check(labelGaps.every((gap) => Math.abs(gap.left - gap.right) < 1), "Desktop sidebar labels must be centred: " + JSON.stringify(labelGaps));
+    check(navGeometry.lookupIsCard && navGeometry.lookupNested === 0 && Math.abs(navGeometry.lookupRadius - 24) < 0.1, "Lookup must be its own 24px card that is itself the button: " + JSON.stringify(navGeometry));
+    check(navGeometry.lookupGap > 0 && Math.abs(navGeometry.lookupBottom) < 0.1, "Lookup card must sit apart from the exercise card and end at the sidebar bottom: " + JSON.stringify(navGeometry));
     const rangeStart = await page.getByRole("textbox", { name: "Minimum practice number" }).boundingBox();
-    check(Math.abs(navBounds.y + navGeometry.top - rangeStart.y) < 0.1, "Navigation and range controls must share the same vertical starting point");
+    check(Math.abs(navGeometry.startY - rangeStart.y) < 0.1, "Navigation and range controls must share the same vertical starting point");
     check(Math.abs(navGeometry.left - (rangeStart.x - card.x)) < 0.1, "Both panels must share the same horizontal content inset");
     await checkDesktopEdges("Question at " + width);
   }
@@ -167,6 +221,10 @@ const checks = `async (page) => {
   await answer.fill("bonjour");
   await sidebar.getByRole("button", { name: "Lookup", exact: true }).click();
   const lookup = page.getByRole("textbox", { name: "Enter a number" });
+  // The card fades its background, so wait for the final color instead of sampling mid-transition.
+  await sidebar.getByRole("button", { name: "Lookup", exact: true }).evaluate((node, color) => Promise.all(node.getAnimations().map((a) => a.finished)).then(() => {
+    if (getComputedStyle(node).backgroundColor !== color) throw new Error("Selected Lookup card must use the shared pale-green surface: " + getComputedStyle(node).backgroundColor);
+  }), selectedDesktopColor);
   await checkDesktopEdges("Empty lookup");
   await lookup.fill("19");
   await page.getByText("dix-neuf", { exact: true }).waitFor();
@@ -199,13 +257,29 @@ const checks = `async (page) => {
     check(!await sidebar.isVisible(), "Sidebar must collapse below desktop width");
     check(await trigger.isVisible(), "Mobile exercise selector is missing");
     await checkNestedGeometry();
-    check(await trigger.evaluate((node) => getComputedStyle(node).borderTopLeftRadius) === "12px", "Mobile bottom selector must use the 12px control corner");
+    // The fixed bar and the sheet are outer surfaces: same corner token as the practice card above.
+    const outerCorner = await tool.evaluate((node) => getComputedStyle(node).borderTopLeftRadius);
+    check(await trigger.evaluate((node) => getComputedStyle(node).borderTopLeftRadius) === outerCorner, "Mobile bottom selector must share the outer card corner");
     const bottom = await trigger.boundingBox();
+    check(Math.abs(bottom.height - 56) < 0.5, "Mobile bottom selector must be 56px tall like the menu rows: " + bottom.height);
+    if (width === 390) {
+      // Hover must read as interaction: clearly darker than rest, and darker than the disabled-row gray.
+      const luminance = (rgb) => { const [r, g, b] = rgb.match(/\\d+/g).slice(0, 3).map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const settled = () => trigger.evaluate((node) => Promise.all(node.getAnimations().map((a) => a.finished)).then(() => getComputedStyle(node).backgroundColor));
+      await page.mouse.move(0, 0); // an earlier click may have left the pointer over the bar
+      const resting = await settled();
+      await trigger.hover();
+      const hovered = await settled();
+      const disabled = await page.evaluate(() => { const el = document.createElement("div"); el.className = "bg-app-bg"; document.body.append(el); const c = getComputedStyle(el).backgroundColor; el.remove(); return c; });
+      await page.mouse.move(0, 0);
+      check((luminance(resting) + 0.05) / (luminance(hovered) + 0.05) >= 1.15 && luminance(hovered) < luminance(disabled), "Hover must be clearly darker than rest and than disabled rows: " + JSON.stringify({ resting, hovered, disabled }));
+    }
     check(Math.abs(844 - bottom.y - bottom.height - 16) < 1, "Selector is not fixed to the bottom");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow at " + width);
     await trigger.click();
     await dialog.waitFor();
     check(await dialog.locator('[aria-current="page"]').evaluate((node) => getComputedStyle(node).backgroundColor) === selectedDesktopColor, "Desktop and mobile selection colors must match");
+    check(await dialog.evaluate((node) => getComputedStyle(node).borderTopLeftRadius) === outerCorner, "Mobile sheet top must share the outer card corner");
     check(await dialog.getByRole("button", { name: /Spelling → Number/ }).isEnabled(), "Spelling → Number must be available on mobile");
     check(await dialog.getByRole("button", { name: /Spelling → Number/ }).getByText("Coming soon").count() === 0, "Available exercise must not say Coming soon");
     check(await dialog.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Coming soon row must stay disabled");
@@ -283,6 +357,7 @@ const checks = `async (page) => {
   const reveal = await page.locator("#answer-feedback").innerText();
   check(reveal.includes("5") && reveal.includes("cinq") && !/\\$\\{|undefined|\\[object/.test(reveal), "Number answer must reveal the number and French: " + reveal);
   await checkDesktopEdges("Correct number answer");
+  await checkAnsweredGeometry("Correct number answer");
   await page.getByRole("button", { name: "Next question" }).click();
   check(await numberAnswer.isEnabled() && await numberAnswer.inputValue() === "", "Next did not reset the number answer");
   check(await numberAnswer.evaluate((node) => node === document.activeElement), "Next must focus the number answer");
@@ -318,6 +393,7 @@ const checks = `async (page) => {
   await page.getByText("PERFECT", { exact: false }).waitFor();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long number reveal overflow");
   await checkDesktopEdges("Long number answer");
+  await checkAnsweredGeometry("Long number answer");
   await page.getByRole("button", { name: "Next question" }).click();
   await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
   await page.setViewportSize({ width: 390, height: 600 });

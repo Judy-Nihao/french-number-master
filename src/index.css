@@ -14,9 +14,13 @@
 
   --spacing-control: 2.75rem;
 
-  /* Outer radius = inner radius + the shared 1rem perimeter inset. */
-  --radius-card: calc(var(--radius-card-inner) + 1rem);
-  --radius-card-inner: 0.5rem;
+  /* The only four corners in the app (scripts/test-radius-tokens.ts rejects any other).
+     They step down optically, not by outer = inner + inset, so spacing stays independent. */
+  /* Outer surfaces: practice card, sidebar cards, mobile bottom bar, mobile sheet top. */
+  --radius-card: 1.5rem;
+  /* Question card inside the practice card. */
+  --radius-card-inner: 1rem;
+  /* Every control: inputs, buttons, range fields, Next, list rows, toast, tooltip. */
   --radius-field: 0.75rem;
   --radius-pill: calc(infinity * 1px);
 
@@ -39,8 +43,9 @@
   --color-app-glow-lime: #edf4cf;
   --color-app-glow-mint: #d6f0e3;
   --color-app-glow-lavender: #eeebf7;
-  --color-app-control-hover: #eceeeb;
-  --color-app-control-active: #dfe3de;
+  /* Hover must read as interaction, not as the disabled gray (app-bg #eceef0): keep it clearly darker. */
+  --color-app-control-hover: #e2e5e1;
+  --color-app-control-active: #d5d9d4;
   --color-app-accent: #ffd54f;
   --color-app-success: #305a25;
   --color-app-red: #b32632;
@@ -55,16 +60,13 @@
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* The approved 16px perimeter inset includes the border. Built-in padding
-   cannot subtract a runtime border width; share this formula across both shells. */
-@utility concentric-shell-padding {
-  padding: calc(var(--radius-card) - var(--radius-card-inner) - var(--border-width-control));
+/* Panel insets include the 1px border. Built-in padding cannot subtract a runtime
+   border width, so these keep the visible inset at exactly 16 (mobile) and 24 (desktop). */
+@utility shell-padding {
+  padding: calc(--spacing(4) - var(--border-width-control));
 }
 
-/* Desktop panels share more breathing room. Keep the inner R8 and derive
-   the outer corner from the 24px total inset, including its border once. */
 @utility comfortable-shell {
-  border-radius: calc(var(--radius-card-inner) + --spacing(6));
   padding: calc(--spacing(6) - var(--border-width-control));
 }
 

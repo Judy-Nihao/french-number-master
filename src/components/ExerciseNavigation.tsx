@@ -19,18 +19,15 @@ const ExerciseList = ({
   onChange,
   mobile = false,
 }: NavigationProps & { mobile?: boolean }) => (
-  <div className={cn("flex flex-col gap-4", !mobile && "grow pt-4")}>
-    {PRACTICE_NAVIGATION.map((entry) => {
+  <div className={cn("flex flex-col gap-4", !mobile && "pt-4")}>
+    {/* Desktop shows Lookup as its own card; the mobile sheet keeps it at the end of the list. */}
+    {PRACTICE_NAVIGATION.filter((entry) => mobile || entry.id !== "lookup").map((entry) => {
       const selected = entry.available && entry.mode === mode;
       const Icon = entry.icon;
       return (
         <div
           key={entry.id}
-          className={
-            entry.id === "lookup"
-              ? cn("mt-4", !mobile && "mt-auto")
-              : undefined
-          }
+          className={entry.id === "lookup" ? "mt-4" : undefined}
         >
           <button
             type="button"
@@ -51,7 +48,8 @@ const ExerciseList = ({
             )}
           >
             {mobile && <Icon size={22} aria-hidden="true" className="shrink-0" />}
-            <span className="min-w-0 flex-1 text-sm font-semibold">
+            {/* Desktop rows are text only, so centring keeps the space on both sides equal. */}
+            <span className={cn("min-w-0 flex-1 text-sm font-semibold", !mobile && "text-center")}>
               {entry.label}
             </span>
             {!entry.available && mobile && (
@@ -69,14 +67,40 @@ const ExerciseList = ({
   </div>
 );
 
-export const DesktopExerciseNavigation = (props: NavigationProps) => (
-  <nav
-    aria-label="Exercise navigation"
-    className="hidden w-56 shrink-0 self-stretch border-control border-app-border/60 bg-app-shell comfortable-shell shadow-elevation-control lg:row-start-2 lg:flex lg:flex-col"
-  >
-    <ExerciseList {...props} />
-  </nav>
-);
+// Same outer corner and 24px shell as the desktop practice card.
+const desktopPanel =
+  "rounded-card border-control border-app-border/60 bg-app-shell comfortable-shell shadow-elevation-control";
+
+export const DesktopExerciseNavigation = (props: NavigationProps) => {
+  const lookupSelected = props.mode === "lookup";
+  return (
+    <nav
+      aria-label="Exercise navigation"
+      className="hidden w-56 shrink-0 self-stretch flex-col gap-6 lg:row-start-2 lg:flex"
+    >
+      <div className={cn("grow", desktopPanel)}>
+        <ExerciseList {...props} />
+      </div>
+      {/* The Lookup card is itself the button, so it has no nested control to match. */}
+      <button
+        type="button"
+        aria-current={lookupSelected ? "page" : undefined}
+        aria-controls="practice-content"
+        onClick={() => props.onChange("lookup")}
+        className={cn(
+          desktopPanel,
+          "w-full cursor-pointer text-center text-sm font-semibold text-app-dark transition-colors focus-visible:control-focus",
+          lookupSelected
+            ? "bg-app-answer"
+            : "hover:bg-app-control-hover active:bg-app-control-active",
+        )}
+      >
+        {/* Same 56px row box as the list; centred like the list labels above. */}
+        <span className="flex min-h-14 items-center justify-center px-3">{getPracticeLabel("lookup")}</span>
+      </button>
+    </nav>
+  );
+};
 
 export const MobileExerciseNavigation = ({
   mode,
@@ -131,7 +155,7 @@ export const MobileExerciseNavigation = ({
         aria-expanded={isOpen}
         aria-controls="exercise-menu"
         onClick={open}
-        className="safe-navigation-bottom fixed inset-x-4 z-30 mx-auto flex h-13 max-w-lg cursor-pointer items-center gap-4 rounded-field border-control border-app-border bg-app-shell px-5 text-app-dark shadow-none transition-colors hover:bg-app-control-hover active:bg-app-control-active focus-visible:control-focus lg:hidden"
+        className="safe-navigation-bottom fixed inset-x-4 z-30 mx-auto flex h-14 max-w-lg cursor-pointer items-center gap-4 rounded-card border-control border-app-border bg-app-shell px-5 text-app-dark shadow-none transition-colors hover:bg-app-control-hover active:bg-app-control-active focus-visible:control-focus lg:hidden"
       >
         <Menu size={24} aria-hidden="true" />
         <span className="flex-1 text-left text-base font-semibold">
@@ -181,7 +205,7 @@ export const MobileExerciseNavigation = ({
             )
               close();
           }}
-          className="exercise-menu safe-sheet-bottom fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-dvh w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-field border-0 bg-app-shell px-4 pt-3 text-app-dark shadow-elevation-panel backdrop:bg-app-dark/30 lg:hidden"
+          className="exercise-menu safe-sheet-bottom fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-dvh w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-card border-0 bg-app-shell px-4 pt-3 text-app-dark shadow-elevation-panel backdrop:bg-app-dark/30 lg:hidden"
         >
           <div
             aria-hidden="true"

@@ -16,7 +16,9 @@ export const AnimatedHeight = ({
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
-    const measure = () => setHeight(content.offsetHeight);
+    // offsetHeight rounds to whole pixels; a rounded-up height exposes a sliver of the
+    // card background beneath full-bleed content such as the answer panel.
+    const measure = () => setHeight(content.getBoundingClientRect().height);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(content);
