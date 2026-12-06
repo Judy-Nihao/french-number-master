@@ -34,10 +34,7 @@ const ExerciseList = ({ mode, onChange, mobile = false }: NavigationProps & { mo
             )}
           >
             <Icon size={22} aria-hidden="true" className="shrink-0" />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-sm font-semibold">{entry.label}</span>
-              {entry.description && <span className={cn("text-xs", selected && !mobile ? "text-app-card/80" : "text-app-dark/65")}>{entry.description}</span>}
-            </span>
+            <span className="min-w-0 flex-1 text-sm font-semibold">{entry.label}</span>
             {!entry.available && <span className="shrink-0 text-xs lg:col-start-2">Coming soon</span>}
             {selected && mobile && <Check size={20} aria-hidden="true" className="shrink-0" />}
           </button>
