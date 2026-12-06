@@ -14,9 +14,10 @@
 
   --spacing-control: 2.75rem;
 
-  --radius-card: 1.5rem;
+  /* Outer radius = inner radius + the shared 1rem perimeter inset. */
+  --radius-card: calc(var(--radius-card-inner) + 1rem);
   --radius-card-inner: 1rem;
-  --radius-field: 0.75rem;
+  --radius-field: 1rem;
   --radius-pill: calc(infinity * 1px);
 
   --font-display: "Fraunces", Georgia, serif;
@@ -52,6 +53,12 @@
   --border-width-surface: 2px;
   /* Runtime device inset shared by fixed navigation, its sheet, and page clearance. */
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* The approved 16px perimeter inset includes the border. Built-in padding
+   cannot subtract a runtime border width; share this formula across both shells. */
+@utility concentric-shell-padding {
+  padding: calc(var(--radius-card) - var(--radius-card-inner) - var(--border-width-control));
 }
 
 /* Intrinsic safe-area geometry has no fixed Tailwind spacing equivalent. */

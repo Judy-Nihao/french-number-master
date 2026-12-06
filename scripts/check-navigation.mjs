@@ -77,34 +77,67 @@ const checks = `async (page) => {
   check(await trigger.evaluate((node) => node === document.activeElement), "Animated close lost trigger focus");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
+  const checkNestedGeometry = async () => {
+    const geometry = await tool.evaluate((node) => {
+      const inner = node.querySelector(".exercise-surface");
+      const outerRect = node.getBoundingClientRect(), innerRect = inner.getBoundingClientRect();
+      const minimum = node.querySelector('[aria-label="Minimum practice number"]').getBoundingClientRect();
+      const update = node.querySelector('fieldset button').getBoundingClientRect();
+      return {
+        outerRadius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+        innerRadius: parseFloat(getComputedStyle(inner).borderTopLeftRadius),
+        left: innerRect.left - outerRect.left,
+        right: outerRect.right - innerRect.right,
+        bottom: outerRect.bottom - innerRect.bottom,
+        minimumLeft: minimum.left - innerRect.left,
+        updateRight: update.right - innerRect.right,
+      };
+    });
+    check(Math.abs(geometry.outerRadius - geometry.innerRadius - geometry.left) < 0.1, "Nested corners do not follow the concentric formula: " + JSON.stringify(geometry));
+    check(Math.abs(geometry.left - geometry.right) < 0.1 && Math.abs(geometry.left - geometry.bottom) < 0.1, "Nested card inset differs between adjacent edges");
+    const rangeStyles = await tool.locator('fieldset').evaluate((node) => {
+      const input = node.querySelector('input'), button = node.querySelector('button');
+      return { image: getComputedStyle(input).backgroundImage, shadow: getComputedStyle(button).boxShadow, minWidth: input.getBoundingClientRect().width, maxWidth: node.querySelectorAll('input')[1].getBoundingClientRect().width };
+    });
+    check(rangeStyles.image === "none", "Range inputs must have a solid background");
+    check(!rangeStyles.shadow.includes("rgb("), "Update Range must not cast a shadow");
+    check(Math.abs(rangeStyles.minWidth - rangeStyles.maxWidth) < 0.1, "Range inputs must have equal widths");
+    check(Math.abs(geometry.minimumLeft) < 0.1 && Math.abs(geometry.updateRight) < 0.1, "Range controls must share the question card edges");
+  };
   const getMetrics = async () => {
     const card = await tool.boundingBox();
-    const question = await exercise.boundingBox();
     const title = await page.getByRole("heading", { level: 1 }).boundingBox();
-    return { card, question, title };
+    return { card, title };
   };
   for (const width of [1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 1000 });
     check(await sidebar.isVisible(), "Desktop navigation must be visible at " + width);
     check(!await trigger.isVisible(), "Desktop must not have duplicate mobile navigation");
-    const { card, question, title } = await getMetrics();
-    // Measured before this change at 1440px on 2026-12-01: tool 512px, question 462px.
+    const { card, title } = await getMetrics();
+    // The approved redesign keeps the shell width and derives nested corners from measured inset.
     check(Math.abs(card.width - 512) < 1, "Practice card was stretched at " + width);
-    check(Math.abs(question.width - 462) < 1, "Question width changed at " + width);
-    check(Math.abs((title.x + title.width / 2) - (card.x + card.width / 2)) < 1, "Product title is not centered on the practice card");
+    await checkNestedGeometry();
+    check(Math.abs(title.x - (await sidebar.boundingBox()).x) < 1, "Product title must align with the sidebar left edge");
     const workspace = await tool.evaluate((node) => {
       const rect = node.parentElement.getBoundingClientRect();
       return { top: rect.top, height: rect.height, viewport: innerHeight };
     });
     check(Math.abs(workspace.top + workspace.height / 2 - workspace.viewport / 2) < 1, "Desktop workspace is not vertically centered at " + width);
+    const navGeometry = await sidebar.evaluate((node) => {
+      const first = node.querySelector('button'), footer = [...node.querySelectorAll('button')].at(-1);
+      const bounds = node.getBoundingClientRect(), start = first.getBoundingClientRect(), end = footer.getBoundingClientRect();
+      return { outer: parseFloat(getComputedStyle(node).borderTopLeftRadius), inner: parseFloat(getComputedStyle(first).borderTopLeftRadius), left: start.left - bounds.left, top: start.top - bounds.top, bottom: bounds.bottom - end.bottom, border: parseFloat(getComputedStyle(footer).borderTopWidth) };
+    });
+    check(Math.abs(navGeometry.outer - navGeometry.inner - navGeometry.left) < 0.1 && Math.abs(navGeometry.left - navGeometry.top) < 0.1, "Sidebar nested corners are not concentric");
+    check(Math.abs(navGeometry.bottom - navGeometry.left) < 0.1 && navGeometry.border > 0, "Lookup must have an outlined footer anchored at the shared inset");
     await checkDesktopEdges("Question at " + width);
   }
   await page.setViewportSize({ width: 1440, height: 400 });
   check((await page.getByRole("heading", { level: 1 }).boundingBox()).y >= 0, "Short desktop viewport clips the title");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  check(await sidebar.getByRole("button", { name: /French → Number/ }).isDisabled(), "Unfinished number exercise is enabled");
-  check(await sidebar.getByRole("button", { name: /Audio → Number/ }).isDisabled(), "Unfinished listening exercise is enabled");
-  check(await sidebar.getByRole("button", { name: "Number → French", exact: true }).count() === 1, "Practice navigation must use one concise label");
+  check(await sidebar.getByRole("button", { name: /Spelling → Number/ }).isDisabled(), "Unfinished number exercise is enabled");
+  check(await sidebar.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Unfinished listening exercise is enabled");
+  check(await sidebar.getByRole("button", { name: "Number → Spelling", exact: true }).count() === 1, "Practice navigation must use one concise label");
   check(await sidebar.getByText("Write French", { exact: true }).count() === 0, "Duplicate exercise title is still visible");
 
   const answer = page.getByRole("textbox", { name: "French spelling" });
@@ -130,7 +163,7 @@ const checks = `async (page) => {
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
   await speechToast.waitFor();
   check(await page.getByRole("textbox", { name: "Minimum practice number" }).isDisabled(), "Lookup must disable practice range");
-  await sidebar.getByRole("button", { name: /Number → French/ }).click();
+  await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
   await speechToast.waitFor({ state: "hidden" });
   check(await answer.inputValue() === "bonjour", "Mode switching lost the answer draft");
 
@@ -142,13 +175,14 @@ const checks = `async (page) => {
     await page.setViewportSize({ width, height: 844 });
     check(!await sidebar.isVisible(), "Sidebar must collapse below desktop width");
     check(await trigger.isVisible(), "Mobile exercise selector is missing");
+    await checkNestedGeometry();
     const bottom = await trigger.boundingBox();
     check(Math.abs(844 - bottom.y - bottom.height - 16) < 1, "Selector is not fixed to the bottom");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow at " + width);
     await trigger.click();
     await dialog.waitFor();
-    check(await dialog.getByRole("button", { name: /French → Number/ }).isDisabled(), "Coming soon row must stay disabled");
-    check(await dialog.getByRole("button", { name: /Audio → Number/ }).isDisabled(), "Coming soon row must stay disabled");
+    check(await dialog.getByRole("button", { name: /Spelling → Number/ }).isDisabled(), "Coming soon row must stay disabled");
+    check(await dialog.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Coming soon row must stay disabled");
     await page.keyboard.press("Tab");
     check(await page.evaluate(() => document.querySelector("dialog").contains(document.activeElement)), "Modal focus escaped");
     await page.keyboard.press("Escape");
@@ -181,7 +215,7 @@ const checks = `async (page) => {
   check(await sidebar.isVisible(), "Resizing with open sheet must restore desktop navigation");
   check(await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== "hidden"), "Closing the sheet left the page locked");
 
-  await sidebar.getByRole("button", { name: /Number → French/ }).click();
+  await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
   const minimum = page.getByRole("textbox", { name: "Minimum practice number" });
   const maximum = page.getByRole("textbox", { name: "Maximum practice number" });
   await minimum.fill("5"); await maximum.fill("5");

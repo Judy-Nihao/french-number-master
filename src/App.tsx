@@ -30,7 +30,7 @@ const App = () => {
         {/* Unequal auto columns add the sidebar without stretching the original tool card. */}
         <div className="relative grid w-full max-w-lg grid-cols-1 gap-4 lg:my-auto lg:w-auto lg:max-w-none lg:grid-cols-[auto_auto] lg:gap-x-6">
           {/* Header */}
-          <header className="@container relative flex justify-center px-3 md:px-6 lg:col-start-2">
+          <header className="@container relative flex justify-center px-3 md:px-6 lg:col-span-2 lg:col-start-1 lg:justify-start lg:px-0">
             <h1 className="flex w-fit max-w-full items-baseline gap-2 whitespace-nowrap text-[clamp(0.875rem,5cqi,1.25rem)] leading-tight font-normal tracking-normal text-app-dark">
               <span className="font-mono font-medium">French Number Master</span>
               <span aria-hidden="true" className="font-kaomoji">{"(ﾉ´ з `)ノ"}</span>

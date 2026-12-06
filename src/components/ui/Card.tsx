@@ -7,11 +7,11 @@ type CardProps = ComponentPropsWithoutRef<"div"> & {
 };
 
 const variants: Record<CardVariant, string> = {
-  tool: "flex flex-col gap-4 bg-app-shell rounded-card border-control border-app-border/60 p-3 md:p-6 shadow-elevation-control",
+  tool: "flex flex-col gap-4 bg-app-shell rounded-card border-control border-app-border/60 concentric-shell-padding shadow-elevation-control",
   exercise:
     "exercise-surface shrink-0 rounded-card-inner shadow-elevation-subtle overflow-hidden relative",
   range:
-    "bg-transparent p-4 md:p-3",
+    "bg-transparent py-4",
   lookupResult: "bg-transparent rounded-none pt-6 border-t border-app-dark/20",
 };
 

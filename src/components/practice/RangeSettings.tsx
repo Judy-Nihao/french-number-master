@@ -41,9 +41,9 @@ export const RangeSettings = ({
   >
     <Card
       variant="range"
-      className="grid grid-cols-1 md:flex items-center gap-4 md:gap-3"
+      className="grid grid-cols-1 md:flex items-center gap-4"
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 md:gap-2 min-w-0 md:flex md:flex-1 md:justify-center">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 min-w-0 md:flex-1">
         <NumberInput
           onCompositionUpdate={handleCompositionUpdate}
           onBlur={dismissKeyboardHint}
@@ -51,7 +51,6 @@ export const RangeSettings = ({
           aria-label="Minimum practice number"
           value={tempMin}
           onChange={handleRangeInput(setTempMin)}
-          className="md:w-20 md:justify-self-center"
         />
         <span className="text-app-dark/60 text-xs font-bold">to</span>
         <NumberInput
@@ -61,14 +60,13 @@ export const RangeSettings = ({
           aria-label="Maximum practice number"
           value={tempMax}
           onChange={handleRangeInput(setTempMax)}
-          className="md:w-20 md:justify-self-center"
         />
       </div>
       <Button
         variant="update"
         onClick={handleUpdateRange}
         className={cn(
-          "flex items-center justify-center gap-2",
+          "flex items-center justify-center gap-2 md:w-48",
           hasPendingRange &&
             "bg-app-primary border-app-dark/30 enabled:hover:bg-app-primary/85 enabled:active:bg-app-primary/70",
         )}
