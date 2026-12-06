@@ -16,8 +16,8 @@
 
   /* Outer radius = inner radius + the shared 1rem perimeter inset. */
   --radius-card: calc(var(--radius-card-inner) + 1rem);
-  --radius-card-inner: 1rem;
-  --radius-field: 1rem;
+  --radius-card-inner: 0.5rem;
+  --radius-field: 0.75rem;
   --radius-pill: calc(infinity * 1px);
 
   --font-display: "Fraunces", Georgia, serif;
@@ -61,7 +61,7 @@
   padding: calc(var(--radius-card) - var(--radius-card-inner) - var(--border-width-control));
 }
 
-/* Desktop panels share more breathing room. Keep the inner R16 and derive
+/* Desktop panels share more breathing room. Keep the inner R8 and derive
    the outer corner from the 24px total inset, including its border once. */
 @utility comfortable-shell {
   border-radius: calc(var(--radius-card-inner) + --spacing(6));

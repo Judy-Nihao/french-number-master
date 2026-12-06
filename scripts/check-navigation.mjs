@@ -95,6 +95,11 @@ const checks = `async (page) => {
     });
     check(Math.abs(geometry.outerRadius - geometry.innerRadius - geometry.left) < 0.1, "Nested corners do not follow the concentric formula: " + JSON.stringify(geometry));
     check(Math.abs(geometry.left - geometry.right) < 0.1 && Math.abs(geometry.left - geometry.bottom) < 0.1, "Nested card inset differs between adjacent edges");
+    // Compact corners: inner 8 everywhere; outer follows inner + inset (desktop 32, mobile 24).
+    check(Math.abs(geometry.innerRadius - 8) < 0.1, "Inner question card must use the compact 8px corner: " + JSON.stringify(geometry));
+    check(Math.abs(geometry.outerRadius - (await page.evaluate(() => innerWidth) >= 1024 ? 32 : 24)) < 0.1, "Outer panel corner must be 32 on desktop and 24 on mobile: " + JSON.stringify(geometry));
+    const fieldRadii = await tool.evaluate((node) => [...node.querySelectorAll("input, textarea, fieldset button")].map((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius)));
+    check(fieldRadii.length > 0 && fieldRadii.every((radius) => Math.abs(radius - 12) < 0.1), "Inputs and buttons must use the 12px control corner: " + JSON.stringify(fieldRadii));
     const rangeStyles = await tool.locator('fieldset').evaluate((node) => {
       const input = node.querySelector('input'), button = node.querySelector('button');
       return { image: getComputedStyle(input).backgroundImage, shadow: getComputedStyle(button).boxShadow, minWidth: input.getBoundingClientRect().width, maxWidth: node.querySelectorAll('input')[1].getBoundingClientRect().width };
@@ -138,7 +143,12 @@ const checks = `async (page) => {
       const bounds = node.getBoundingClientRect(), start = first.getBoundingClientRect(), end = footer.getBoundingClientRect();
       return { outer: parseFloat(getComputedStyle(node).borderTopLeftRadius), inner: parseFloat(getComputedStyle(first).borderTopLeftRadius), left: start.left - bounds.left, top: start.top - bounds.top, bottom: bounds.bottom - end.bottom, border: parseFloat(getComputedStyle(footer).borderTopWidth) };
     });
-    check(Math.abs(navGeometry.outer - navGeometry.inner - navGeometry.left) < 0.1, "Sidebar horizontal corner inset must match its radius difference");
+    // List rows are independent 12px controls, not concentric with the 32px panel.
+    check(Math.abs(navBounds.width - 224) < 1, "Desktop sidebar must be 224px wide at " + width);
+    check(Math.abs(navGeometry.outer - 32) < 0.1 && Math.abs(navGeometry.inner - 12) < 0.1, "Sidebar must use outer 32 and 12px rows: " + JSON.stringify(navGeometry));
+    const rowLines = await sidebar.locator("button span").evaluateAll((spans) => spans.map((span) => Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight))));
+    check(rowLines.every((lines) => lines === 1), "Sidebar labels must stay on one line: " + JSON.stringify(rowLines));
+    check(await sidebar.locator("button").last().evaluate((node) => getComputedStyle(node.parentElement).borderTopWidth === "0px"), "Lookup must be separated by space, not a divider");
     check(Math.abs(navGeometry.bottom - navGeometry.left) < 0.1 && navGeometry.border > 0, "Lookup must have an outlined footer anchored at the shared inset");
     const rangeStart = await page.getByRole("textbox", { name: "Minimum practice number" }).boundingBox();
     check(Math.abs(navBounds.y + navGeometry.top - rangeStart.y) < 0.1, "Navigation and range controls must share the same vertical starting point");
@@ -189,6 +199,7 @@ const checks = `async (page) => {
     check(!await sidebar.isVisible(), "Sidebar must collapse below desktop width");
     check(await trigger.isVisible(), "Mobile exercise selector is missing");
     await checkNestedGeometry();
+    check(await trigger.evaluate((node) => getComputedStyle(node).borderTopLeftRadius) === "12px", "Mobile bottom selector must use the 12px control corner");
     const bottom = await trigger.boundingBox();
     check(Math.abs(844 - bottom.y - bottom.height - 16) < 1, "Selector is not fixed to the bottom");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow at " + width);

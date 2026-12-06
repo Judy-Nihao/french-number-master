@@ -28,7 +28,7 @@ const ExerciseList = ({
           key={entry.id}
           className={
             entry.id === "lookup"
-              ? cn("mt-4 border-t border-app-border pt-4", !mobile && "mt-auto")
+              ? cn("mt-4", !mobile && "mt-auto")
               : undefined
           }
         >
@@ -72,7 +72,7 @@ const ExerciseList = ({
 export const DesktopExerciseNavigation = (props: NavigationProps) => (
   <nav
     aria-label="Exercise navigation"
-    className="hidden w-60 shrink-0 self-stretch border-control border-app-border/60 bg-app-shell comfortable-shell shadow-elevation-control lg:row-start-2 lg:flex lg:flex-col"
+    className="hidden w-56 shrink-0 self-stretch border-control border-app-border/60 bg-app-shell comfortable-shell shadow-elevation-control lg:row-start-2 lg:flex lg:flex-col"
   >
     <ExerciseList {...props} />
   </nav>
@@ -131,7 +131,7 @@ export const MobileExerciseNavigation = ({
         aria-expanded={isOpen}
         aria-controls="exercise-menu"
         onClick={open}
-        className="safe-navigation-bottom fixed inset-x-4 z-30 mx-auto flex h-13 max-w-lg cursor-pointer items-center gap-4 rounded-card-inner border-control border-app-border bg-app-shell px-5 text-app-dark shadow-none transition-colors hover:bg-app-control-hover active:bg-app-control-active focus-visible:control-focus lg:hidden"
+        className="safe-navigation-bottom fixed inset-x-4 z-30 mx-auto flex h-13 max-w-lg cursor-pointer items-center gap-4 rounded-field border-control border-app-border bg-app-shell px-5 text-app-dark shadow-none transition-colors hover:bg-app-control-hover active:bg-app-control-active focus-visible:control-focus lg:hidden"
       >
         <Menu size={24} aria-hidden="true" />
         <span className="flex-1 text-left text-base font-semibold">
@@ -181,7 +181,7 @@ export const MobileExerciseNavigation = ({
             )
               close();
           }}
-          className="exercise-menu safe-sheet-bottom fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-dvh w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-card-inner border-0 bg-app-shell px-4 pt-3 text-app-dark shadow-elevation-panel backdrop:bg-app-dark/30 lg:hidden"
+          className="exercise-menu safe-sheet-bottom fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-dvh w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-field border-0 bg-app-shell px-4 pt-3 text-app-dark shadow-elevation-panel backdrop:bg-app-dark/30 lg:hidden"
         >
           <div
             aria-hidden="true"
