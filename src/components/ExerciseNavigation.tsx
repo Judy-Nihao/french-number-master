@@ -48,7 +48,7 @@ const ExerciseList = ({ mode, onChange, mobile = false }: NavigationProps & { mo
 );
 
 export const DesktopExerciseNavigation = (props: NavigationProps) => (
-  <nav aria-label="Exercise navigation" className="hidden w-60 shrink-0 self-stretch rounded-card border-control border-app-border bg-app-shell px-3 py-6 shadow-elevation-subtle lg:row-start-2 lg:block">
+  <nav aria-label="Exercise navigation" className="hidden w-60 shrink-0 self-stretch rounded-card border-control border-app-border/60 bg-app-shell px-3 py-6 shadow-elevation-control lg:row-start-2 lg:block">
     <ExerciseList {...props} />
   </nav>
 );

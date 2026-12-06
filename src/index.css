@@ -4,9 +4,9 @@
 /* Keep design tokens available at runtime even without matching utility classes. */
 @theme static {
   --shadow-elevation-subtle:
-    0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    0 2px 6px -2px rgb(24 28 32 / 0.1), 0 6px 16px -8px rgb(24 28 32 / 0.12);
   --shadow-elevation-control:
-    0 8px 28px -12px rgb(28 35 48 / 0.16), 0 2px 6px -3px rgb(28 35 48 / 0.08);
+    0 12px 28px -12px rgb(24 28 32 / 0.18), 0 3px 8px -4px rgb(24 28 32 / 0.1);
   --shadow-elevation-action:
     0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   --shadow-elevation-panel:
@@ -24,20 +24,20 @@
   --font-mono: "DM Mono", ui-monospace, monospace;
   --font-kaomoji: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
 
-  --color-app-bg: #f1f2f4;
+  --color-app-bg: #eceef0;
   --color-app-notice: #e1edce;
   --color-app-primary: #a5ce3f;
   --color-app-primary-light: #e6edda;
   --color-app-dark: #07100b;
   --color-app-text: var(--color-app-dark);
-  --color-app-border: #dcdfe3;
-  --color-app-input-border: #92998f;
-  --color-app-shell: #ffffff;
+  --color-app-border: #dfe1e4;
+  --color-app-input-border: #b7bcc2;
+  --color-app-shell: #f8f9fa;
   --color-app-answer: #e3eddc;
-  --color-app-card: #fafbfc;
-  --color-app-glow-lime: #e5edb5;
-  --color-app-glow-mint: #c5e9dc;
-  --color-app-glow-lavender: #dedbf5;
+  --color-app-card: #ffffff;
+  --color-app-glow-lime: #edf4cf;
+  --color-app-glow-mint: #d6f0e3;
+  --color-app-glow-lavender: #eeebf7;
   --color-app-control-hover: #eceeeb;
   --color-app-control-active: #dfe3de;
   --color-app-accent: #ffd54f;
