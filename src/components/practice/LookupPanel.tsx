@@ -60,7 +60,7 @@ export const LookupPanel = ({
               {lookupResult.word}
             </div>
             {lookupResult.ipa && (
-              <div className="text-sm text-app-dark/80 wrap-break-word">
+              <div className="text-sm text-app-dark/75 wrap-break-word">
                 {lookupResult.ipa}
               </div>
             )}

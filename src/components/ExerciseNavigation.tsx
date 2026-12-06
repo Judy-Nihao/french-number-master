@@ -41,15 +41,17 @@ const ExerciseList = ({
               "flex min-h-14 w-full items-center gap-3 rounded-field px-3 py-3 text-left transition-colors focus-visible:control-focus",
               entry.available
                 ? "cursor-pointer enabled:hover:bg-app-control-hover enabled:active:bg-app-control-active"
-                : "cursor-not-allowed bg-app-bg text-app-dark/65",
+                : "cursor-not-allowed bg-app-bg text-app-dark/60",
               entry.id === "lookup" &&
                 "border-control border-app-border bg-app-card",
               selected && "bg-app-answer text-app-dark enabled:hover:bg-app-answer enabled:active:bg-app-answer",
+              // The 208px desktop list leaves 144px per label: enough for "Listening → Number" (136px).
+              !mobile && "px-2",
             )}
           >
             {mobile && <Icon size={22} aria-hidden="true" className="shrink-0" />}
             {/* Desktop rows are text only, so centring keeps the space on both sides equal. */}
-            <span className={cn("min-w-0 flex-1 text-sm font-semibold", !mobile && "text-center")}>
+            <span className={cn("min-w-0 flex-1 text-sm font-semibold", !mobile && "text-center whitespace-nowrap")}>
               {entry.label}
             </span>
             {!entry.available && mobile && (
@@ -76,7 +78,7 @@ export const DesktopExerciseNavigation = (props: NavigationProps) => {
   return (
     <nav
       aria-label="Exercise navigation"
-      className="hidden w-56 shrink-0 self-stretch flex-col gap-6 lg:row-start-2 lg:flex"
+      className="hidden w-52 shrink-0 self-stretch flex-col gap-6 lg:row-start-2 lg:flex"
     >
       <div className={cn("grow", desktopPanel)}>
         <ExerciseList {...props} />

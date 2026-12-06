@@ -45,7 +45,7 @@ export const AnswerFeedback = ({
         <div className="flex flex-col gap-1">
           <div
             className={cn(
-              "font-sans text-[10px] uppercase tracking-[0.2em] font-bold",
+              "font-sans text-xs uppercase tracking-[0.2em] font-bold",
               feedback === "correct" ? "text-app-success" : "text-app-red",
             )}
           >

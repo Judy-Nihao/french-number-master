@@ -139,8 +139,50 @@ const checks = `async (page) => {
         gap: card.getBoundingClientRect().bottom - feedback.getBoundingClientRect().bottom,
       };
     });
+    check(Math.abs(g.nextHeight - 56) < 0.5, state + ": Next must be 56px tall like Check Answer: " + JSON.stringify(g));
     check(Math.abs(g.next - 12) < 0.1 && Math.abs(g.nextBottom - 24) < 0.1, state + ": Next must use the 12px control corner on the 24px bottom inset: " + JSON.stringify(g));
     check(Math.abs(g.gap) < 0.01, state + ": answer feedback must reach the card bottom without a strip: " + JSON.stringify(g));
+  };
+  // WCAG 2.2 AA on what users see: text 4.5:1 (large 3:1, 1.4.3) and input edges 3:1 (1.4.11).
+  // Inactive controls are exempt by WCAG, so disabled fields and fieldsets are skipped.
+  const checkContrast = async (state) => {
+    await waitForStableLayout();
+    // Color transitions (hover, pending range, mode switch) must finish: judge the settled colors.
+    const failures = await page.evaluate(async () => {
+      await Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+      const parse = (c) => { const m = c.match(/[\\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+      const blend = (fg, bg) => ({ r: fg.r * fg.a + bg.r * (1 - fg.a), g: fg.g * fg.a + bg.g * (1 - fg.a), b: fg.b * fg.a + bg.b * (1 - fg.a), a: 1 });
+      const lum = ({ r, g, b }) => [r, g, b].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const bgOf = (el) => { const stack = []; for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { stack.push(c); if (c.a >= 1) break; } } return stack.reverse().reduce((base, c) => blend(c, base), { r: 255, g: 255, b: 255, a: 1 }); };
+      const opacityOf = (el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
+      const inactive = (el) => !!el.closest(":disabled, fieldset[disabled], [aria-disabled='true']");
+      const out = [];
+      for (const el of document.querySelectorAll("body *")) {
+        const rect = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if (!rect.width || !rect.height || cs.visibility === "hidden" || inactive(el) || el.closest("[aria-hidden='true']")) continue;
+        const placeholder = el.matches("input, textarea") && !el.value ? el.placeholder : "";
+        const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || placeholder;
+        if (!text) continue;
+        const bg = bgOf(el), raw = parse(placeholder ? getComputedStyle(el, "::placeholder").color : cs.color);
+        const fg = blend({ ...raw, a: raw.a * opacityOf(el) }, bg);
+        const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
+        const r = ratio(fg, bg);
+        if (r < (large ? 3 : 4.5)) out.push({ text: (placeholder || el.textContent).trim().slice(0, 24), ratio: Math.round(r * 100) / 100, fg: cs.color, bg: JSON.stringify(bg), opacity: opacityOf(el) });
+      }
+      for (const el of document.querySelectorAll("input, textarea")) {
+        if (!el.getBoundingClientRect().width || inactive(el)) continue;
+        // User decision 2026-12-07: range fields share Update Range's light border (below 1.4.11 by choice).
+        if (el.matches('[aria-label$="practice number"]')) continue;
+        const outside = bgOf(el.parentElement), cs = getComputedStyle(el);
+        const edge = Math.max(ratio(blend(parse(cs.borderTopColor), outside), outside), ratio(bgOf(el), outside));
+        if (edge < 3) out.push({ edge: el.getAttribute("aria-label"), ratio: Math.round(edge * 100) / 100 });
+      }
+      return out;
+    });
+    check(failures.length === 0, state + ": WCAG contrast failures " + JSON.stringify(failures));
+    const rangeBorders = await page.evaluate(() => [...document.querySelectorAll("fieldset input, fieldset button")].map((el) => getComputedStyle(el).borderTopColor));
+    check(new Set(rangeBorders).size === 1, state + ": range fields must share Update Range's border color " + JSON.stringify(rangeBorders));
   };
   let selectedDesktopColor;
   const getMetrics = async () => {
@@ -169,7 +211,7 @@ const checks = `async (page) => {
       const canvas = document.createElement("canvas");const ctx = canvas.getContext("2d");ctx.fillStyle = color;ctx.fillRect(0,0,1,1);const [r,g,b] = ctx.getImageData(0,0,1,1).data;return "rgb("+r+", "+g+", "+b+")";
     }), "Desktop selection must use the shared pale-green surface");
     const navBounds = await sidebar.boundingBox();
-    check(Math.abs(title.x + title.width / 2 - (navBounds.x + card.x + card.width) / 2) < 1, "Product title must be centered over the whole workspace");
+    check(Math.abs(title.x + title.width / 2 - (card.x + card.width / 2)) < 1, "Product title must be centered over the practice panel");
     const workspace = await tool.evaluate((node) => {
       const rect = node.parentElement.getBoundingClientRect();
       return { top: rect.top, height: rect.height, viewport: innerHeight };
@@ -191,7 +233,8 @@ const checks = `async (page) => {
         lookupNested: lookup.querySelectorAll("button").length,
       };
     });
-    check(Math.abs(navBounds.width - 224) < 1, "Desktop sidebar must be 224px wide at " + width);
+    // Narrowest width that keeps "Listening → Number" (136px) on one line with 8px row padding.
+    check(Math.abs(navBounds.width - 208) < 1, "Desktop sidebar must be 208px wide at " + width);
     check(Math.abs(navGeometry.outer - 24) < 0.1 && Math.abs(navGeometry.inner - 12) < 0.1 && Math.abs(navGeometry.left - 24) < 0.1, "Sidebar must use the 24px shell with 12px rows: " + JSON.stringify(navGeometry));
     // Count rendered text lines, not box height: the Lookup label box is a 56px row.
     const rowLines = await sidebar.locator("button span").evaluateAll((spans) => spans.map((span) => {
@@ -212,6 +255,7 @@ const checks = `async (page) => {
     check(Math.abs(navGeometry.startY - rangeStart.y) < 0.1, "Navigation and range controls must share the same vertical starting point");
     check(Math.abs(navGeometry.left - (rangeStart.x - card.x)) < 0.1, "Both panels must share the same horizontal content inset");
     await checkDesktopEdges("Question at " + width);
+    if (width === 1440) await checkContrast("Desktop question");
   }
   await page.setViewportSize({ width: 1440, height: 400 });
   check((await page.getByRole("heading", { level: 1 }).boundingBox()).y >= 0, "Short desktop viewport clips the title");
@@ -233,6 +277,7 @@ const checks = `async (page) => {
   await lookup.fill("19");
   await page.getByText("dix-neuf", { exact: true }).waitFor();
   await checkDesktopEdges("Lookup result");
+  await checkContrast("Lookup result");
   const speechToast = page.getByText("Using your device’s French voice.", { exact: true });
   check(await speechToast.count() === 0, "Silent preload must not show a fallback notice");
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
@@ -333,6 +378,8 @@ const checks = `async (page) => {
   await answer.fill("wrong"); await answer.press("Enter");
   await page.getByText("Correct Answer", { exact: true }).waitFor();
   await checkDesktopEdges("Incorrect answer");
+  await page.mouse.move(0, 0);
+  await checkContrast("Incorrect answer");
   await page.getByRole("button", { name: "Next question" }).click();
 
   // Spelling → Number: French prompt, digit-only answer, its own session.
@@ -346,6 +393,7 @@ const checks = `async (page) => {
   check(await numberAnswer.getAttribute("inputmode") === "numeric" && await numberAnswer.getAttribute("type") === "text", "Number answer must be a numeric text field");
   check(await page.getByRole("button", { name: /^Check Answer/ }).isDisabled(), "Empty number answer must not be checkable");
   await checkDesktopEdges("Number question");
+  await checkContrast("Number question");
   for (const invalid of ["-5", "5.0", "5e0", "1,000", "五"]) {
     await numberAnswer.fill(invalid);
     check(await numberAnswer.inputValue() === "", "Number answer accepted " + invalid);
