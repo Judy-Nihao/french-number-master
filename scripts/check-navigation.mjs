@@ -158,6 +158,10 @@ const checks = `async (page) => {
     await checkNestedGeometry();
     check((await exercise.boundingBox()).width >= 462, "Answer area must retain the original single-panel desktop content width");
     check(await sidebar.locator("svg").count() === 0, "Desktop navigation must be text only");
+    // Outer cards share one restrained shadow: faint layers, short reach.
+    const outerShadows = await page.evaluate(() => [document.querySelector('[role="group"][aria-label="Number practice"]'), ...document.querySelectorAll('nav[aria-label="Exercise navigation"] > *')].map((el) => getComputedStyle(el).boxShadow));
+    const shadowLayers = (value) => value.split(/,(?![^(]*\\))/).map((layer) => ({ alpha: Number(layer.match(/rgba?\\([^)]*,\\s*([\\d.]+)\\)/)?.[1] ?? 1), blur: Number(layer.match(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px\\s+([\\d.]+)px/)?.[3] ?? 0) }));
+    check(new Set(outerShadows).size === 1 && shadowLayers(outerShadows[0]).every((l) => l.alpha <= 0.08 && l.blur <= 24), "Outer cards must share a restrained shadow: " + JSON.stringify(outerShadows));
     check(await sidebar.getByText("Coming soon", { exact: true }).count() === 0, "Desktop navigation must omit Coming soon labels");
     selectedDesktopColor = await sidebar.locator('[aria-current="page"]').evaluate((node) => getComputedStyle(node).backgroundColor);
     check(selectedDesktopColor === await page.evaluate(() => {
