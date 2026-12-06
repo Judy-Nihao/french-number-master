@@ -158,7 +158,7 @@ const checks = `async (page) => {
   await page.setViewportSize({ width: 1440, height: 400 });
   check((await page.getByRole("heading", { level: 1 }).boundingBox()).y >= 0, "Short desktop viewport clips the title");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  check(await sidebar.getByRole("button", { name: /Spelling → Number/ }).isDisabled(), "Unfinished number exercise is enabled");
+  check(await sidebar.getByRole("button", { name: /Spelling → Number/ }).isEnabled(), "Spelling → Number must be available");
   check(await sidebar.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Unfinished listening exercise is enabled");
   check(await sidebar.getByRole("button", { name: "Number → Spelling", exact: true }).count() === 1, "Practice navigation must use one concise label");
   check(await sidebar.getByText("Write French", { exact: true }).count() === 0, "Duplicate exercise title is still visible");
@@ -206,7 +206,8 @@ const checks = `async (page) => {
     await trigger.click();
     await dialog.waitFor();
     check(await dialog.locator('[aria-current="page"]').evaluate((node) => getComputedStyle(node).backgroundColor) === selectedDesktopColor, "Desktop and mobile selection colors must match");
-    check(await dialog.getByRole("button", { name: /Spelling → Number/ }).isDisabled(), "Coming soon row must stay disabled");
+    check(await dialog.getByRole("button", { name: /Spelling → Number/ }).isEnabled(), "Spelling → Number must be available on mobile");
+    check(await dialog.getByRole("button", { name: /Spelling → Number/ }).getByText("Coming soon").count() === 0, "Available exercise must not say Coming soon");
     check(await dialog.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Coming soon row must stay disabled");
     await page.keyboard.press("Tab");
     check(await page.evaluate(() => document.querySelector("dialog").contains(document.activeElement)), "Modal focus escaped");
@@ -256,6 +257,46 @@ const checks = `async (page) => {
   await checkDesktopEdges("Incorrect answer");
   await page.getByRole("button", { name: "Next question" }).click();
 
+  // Spelling → Number: French prompt, digit-only answer, its own session.
+  await answer.fill("cin");
+  await sidebar.getByRole("button", { name: /Spelling → Number/ }).click();
+  const numberPanel = page.getByRole("region", { name: "Write Number practice" });
+  const numberAnswer = page.getByRole("textbox", { name: "Number answer" });
+  await numberPanel.waitFor();
+  check(await numberPanel.getByText("cinq", { exact: true }).isVisible(), "French prompt is missing");
+  check(!/\\d/.test(await numberPanel.innerText()), "Number prompt must not reveal the answer before checking");
+  check(await numberAnswer.getAttribute("inputmode") === "numeric" && await numberAnswer.getAttribute("type") === "text", "Number answer must be a numeric text field");
+  check(await page.getByRole("button", { name: /^Check Answer/ }).isDisabled(), "Empty number answer must not be checkable");
+  await checkDesktopEdges("Number question");
+  for (const invalid of ["-5", "5.0", "5e0", "1,000", "五"]) {
+    await numberAnswer.fill(invalid);
+    check(await numberAnswer.inputValue() === "", "Number answer accepted " + invalid);
+  }
+  await numberAnswer.fill("4");
+  await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
+  check(await answer.inputValue() === "cin", "Switching exercises lost the spelling draft");
+  check(await page.getByText("Correct Answer", { exact: true }).count() === 0, "Switching exercises revealed an answer");
+  await sidebar.getByRole("button", { name: /Spelling → Number/ }).click();
+  check(await numberAnswer.inputValue() === "4", "Switching exercises lost the number draft");
+  await numberAnswer.fill("005"); await numberAnswer.press("Enter");
+  await page.getByText("PERFECT", { exact: false }).waitFor();
+  const reveal = await page.locator("#answer-feedback").innerText();
+  check(reveal.includes("5") && reveal.includes("cinq") && !/\\$\\{|undefined|\\[object/.test(reveal), "Number answer must reveal the number and French: " + reveal);
+  await checkDesktopEdges("Correct number answer");
+  await page.getByRole("button", { name: "Next question" }).click();
+  check(await numberAnswer.isEnabled() && await numberAnswer.inputValue() === "", "Next did not reset the number answer");
+  check(await numberAnswer.evaluate((node) => node === document.activeElement), "Next must focus the number answer");
+  await numberAnswer.fill("6"); await numberAnswer.press("Enter");
+  await page.getByText("Correct Answer", { exact: true }).waitFor();
+  check(await numberAnswer.getAttribute("aria-invalid") === "true", "Wrong number answer must be marked invalid");
+  await page.getByRole("button", { name: "Next question" }).click();
+  check(await numberAnswer.inputValue() === "" && await page.getByText("Correct Answer", { exact: true }).count() === 0, "Next must open a fresh number question");
+  await page.setViewportSize({ width: 390, height: 844 });
+  check(await trigger.getAttribute("aria-label") === "Choose exercise: Spelling → Number", "Selector does not show the number exercise");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
+  await answer.fill("");
+
   // Real long content must fit without relying on guessed pixel heights.
   await minimum.fill("999999999999999"); await maximum.fill("999999999999999");
   await page.getByRole("button", { name: "Apply Changes" }).click();
@@ -267,6 +308,18 @@ const checks = `async (page) => {
   await page.getByText("Correct Answer", { exact: true }).waitFor();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long answer overflow");
   await checkDesktopEdges("Long answer");
+  await page.getByRole("button", { name: "Next question" }).click();
+  await sidebar.getByRole("button", { name: /Spelling → Number/ }).click();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long French prompt overflow at " + width);
+  }
+  await numberAnswer.fill("999999999999999"); await numberAnswer.press("Enter");
+  await page.getByText("PERFECT", { exact: false }).waitFor();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long number reveal overflow");
+  await checkDesktopEdges("Long number answer");
+  await page.getByRole("button", { name: "Next question" }).click();
+  await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
   await page.setViewportSize({ width: 390, height: 600 });
   await trigger.click();
   await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));

@@ -88,7 +88,7 @@ export const RangeSettings = ({
           <span
             className={cn(
               "col-start-1 row-start-1",
-              hasPendingRange && mode === "test" &&
+              hasPendingRange && mode !== "lookup" &&
                 "motion-safe:animate-[range-nudge_450ms_ease-out_1]",
             )}
           >

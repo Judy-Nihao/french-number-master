@@ -32,7 +32,7 @@ export const useKeyboardViewport = (mode: PracticeMode, gap = 16) => {
           field instanceof HTMLTextAreaElement) &&
         !field.disabled &&
         !field.readOnly &&
-        !!field.closest("#test-panel, #lookup-panel")
+        !!field.closest("#test-panel, #number-panel, #lookup-panel")
       );
     };
     const reset = () => {

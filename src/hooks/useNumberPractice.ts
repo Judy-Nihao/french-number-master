@@ -9,7 +9,22 @@ import React, {
 import { useReducedMotion } from "motion/react";
 import confetti from "canvas-confetti";
 import { getFrenchRepresentation } from "../utils/frenchConverter";
-import type { PracticeMode, FrenchRepresentation } from "../types";
+import { isNumberAnswerCorrect, isSpellingAnswerCorrect } from "../utils/answerCheck";
+import type {
+  ExerciseMode,
+  FeedbackState,
+  PracticeMode,
+  FrenchRepresentation,
+} from "../types";
+
+// Each exercise keeps its own question, draft and result, so switching never reveals an answer.
+type ExerciseSession = {
+  number: number | null;
+  input: string;
+  feedback: FeedbackState;
+};
+const EXERCISES: readonly ExerciseMode[] = ["test", "number"];
+const emptySession: ExerciseSession = { number: null, input: "", feedback: null };
 
 export const useNumberPractice = () => {
   const [keyboardHint, setKeyboardHint] = useState(false);
@@ -25,11 +40,10 @@ export const useNumberPractice = () => {
   const [maxRange, setMaxRange] = useState(20);
   const [tempMin, setTempMin] = useState<number | string>(0);
   const [tempMax, setTempMax] = useState<number | string>(20);
-  const [currentNumber, setCurrentNumber] = useState<number | null>(null);
-  const [userInput, setUserInput] = useState("");
-  const [feedback, setFeedback] = useState<"correct" | "incorrect" | null>(
-    null,
-  );
+  const [sessions, setSessions] = useState<Record<ExerciseMode, ExerciseSession>>({
+    test: emptySession,
+    number: emptySession,
+  });
   const [speechNotice, setSpeechNotice] = useState(0);
   const { isPlaying, speak, cancel, preload } = useFrenchSpeech({
     onFallback: () => setSpeechNotice((notice) => notice + 1),
@@ -39,12 +53,20 @@ export const useNumberPractice = () => {
     null,
   );
   const [mode, setMode] = useState<PracticeMode>("test");
+  const exercise: ExerciseMode | null = mode === "lookup" ? null : mode;
+  const session = exercise ? sessions[exercise] : emptySession;
+  const { number: currentNumber, input: userInput, feedback } = session;
+  const updateSession = useCallback(
+    (target: ExerciseMode, patch: Partial<ExerciseSession>) =>
+      setSessions((all) => ({ ...all, [target]: { ...all[target], ...patch } })),
+    [],
+  );
   useEffect(() => {
     cancel();
     setSpeechNotice(0);
   }, [currentNumber, lookupValue, mode, cancel]);
   useEffect(() => {
-    if (mode === "test") {
+    if (mode !== "lookup") {
       // The question is already known: use the entire answering time to load its audio.
       preload(currentNumber);
       return;
@@ -56,70 +78,79 @@ export const useNumberPractice = () => {
     return () => clearTimeout(timer);
   }, [currentNumber, lookupValue, lookupResult, mode, preload]);
   const reducedMotion = useReducedMotion();
-  const poolRef = useRef<number[]>([]);
-  const lastNumberRef = useRef<number | null>(null);
+  const poolRef = useRef<Record<ExerciseMode, number[]>>({ test: [], number: [] });
+  const lastNumberRef = useRef<Record<ExerciseMode, number | null>>({ test: null, number: null });
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const numberInputRef = useRef<HTMLInputElement>(null);
   const focusNextQuestionRef = useRef(false);
 
-  const generateRandomNumber = useCallback(() => {
-    cancel();
-    const rangeSize = maxRange - minRange + 1;
-    if (rangeSize <= 0) return;
+  const drawNumber = useCallback(
+    (target: ExerciseMode) => {
+      const rangeSize = maxRange - minRange + 1;
+      if (rangeSize <= 0) return null;
+      const last = lastNumberRef.current[target];
 
-    // Use shuffle bag only for small ranges to avoid memory issues
-    const USE_POOL_LIMIT = 5000;
+      // Use shuffle bag only for small ranges to avoid memory issues
+      const USE_POOL_LIMIT = 5000;
 
-    if (rangeSize <= USE_POOL_LIMIT) {
-      if (poolRef.current.length === 0) {
-        const range = Array.from({ length: rangeSize }, (_, i) => i + minRange);
-        for (let i = range.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [range[i], range[j]] = [range[j], range[i]];
+      let nextNumber: number;
+      if (rangeSize <= USE_POOL_LIMIT) {
+        if (poolRef.current[target].length === 0) {
+          const range = Array.from({ length: rangeSize }, (_, i) => i + minRange);
+          for (let i = range.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [range[i], range[j]] = [range[j], range[i]];
+          }
+          if (range.length > 1 && range[range.length - 1] === last) {
+            const first = range.pop()!;
+            const second = range.pop()!;
+            range.push(first);
+            range.push(second);
+          }
+          poolRef.current[target] = range;
         }
-        if (
-          range.length > 1 &&
-          range[range.length - 1] === lastNumberRef.current
-        ) {
-          const first = range.pop()!;
-          const second = range.pop()!;
-          range.push(first);
-          range.push(second);
-        }
-        poolRef.current = range;
+        nextNumber = poolRef.current[target].pop()!;
+      } else {
+        // For huge ranges, just pick random
+        do {
+          nextNumber = Math.floor(Math.random() * rangeSize) + minRange;
+        } while (nextNumber === last && rangeSize > 1);
       }
-      const nextNumber = poolRef.current.pop()!;
-      setCurrentNumber(nextNumber);
-      lastNumberRef.current = nextNumber;
-    } else {
-      // For huge ranges, just pick random
-      let random;
-      do {
-        random = Math.floor(Math.random() * rangeSize) + minRange;
-      } while (random === lastNumberRef.current && rangeSize > 1);
+      lastNumberRef.current[target] = nextNumber;
+      return nextNumber;
+    },
+    [minRange, maxRange],
+  );
 
-      setCurrentNumber(random);
-      lastNumberRef.current = random;
-    }
+  const generateRandomNumber = useCallback(
+    (target: ExerciseMode) => {
+      cancel();
+      const nextNumber = drawNumber(target);
+      if (nextNumber === null) return;
+      setKeyboardHint(false);
+      updateSession(target, { number: nextNumber, input: "", feedback: null });
+    },
+    [drawNumber, cancel, updateSession],
+  );
 
-    setKeyboardHint(false);
-    setUserInput("");
-    setFeedback(null);
-  }, [minRange, maxRange, cancel]);
-
+  // A new range restarts every exercise so no stale question survives outside it.
   useEffect(() => {
-    generateRandomNumber();
+    EXERCISES.forEach(generateRandomNumber);
   }, [generateRandomNumber]);
 
   useLayoutEffect(() => {
     if (!focusNextQuestionRef.current) return;
     focusNextQuestionRef.current = false;
     // Restore focus only after an explicit Next action, once the field is enabled again.
-    inputRef.current?.focus({ preventScroll: true });
-  }, [currentNumber, feedback]);
+    (mode === "number" ? numberInputRef : inputRef).current?.focus({
+      preventScroll: true,
+    });
+  }, [currentNumber, feedback, mode]);
 
   const handleNextQuestion = () => {
+    if (!exercise) return;
     focusNextQuestionRef.current = true;
-    generateRandomNumber();
+    generateRandomNumber(exercise);
   };
 
   const handleLookup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -158,14 +189,20 @@ export const useNumberPractice = () => {
       }
     };
 
-  const handleAnswerInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+  const handleAnswerInput = (
+    e: React.ChangeEvent<HTMLTextAreaElement | HTMLInputElement>,
+  ) => {
+    if (!exercise) return;
     const val = e.target.value;
-    // 限制：只允許法文字母、空格、連字號及法文特有重音符號，防止中文輸入
-    // 允許：a-z, A-Z, 0-9 (以防萬一), 空格, 連字號, 以及法文重音符號
-    const frenchRegex = /^[a-zA-Z0-9\s\-éàèêëîïôûùçÉÀÈÊËÎÏÔÛÙÇ]*$/;
-    if (frenchRegex.test(val)) {
+    // Spelling: French letters, spaces, hyphens and accents only, which blocks Chinese input.
+    // Number: plain digits only; signs, decimals and separators are never valid answers.
+    const allowed =
+      exercise === "number"
+        ? /^\d*$/
+        : /^[a-zA-Z0-9\s\-éàèêëîïôûùçÉÀÈÊËÎÏÔÛÙÇ]*$/;
+    if (allowed.test(val)) {
       setKeyboardHint(false);
-      setUserInput(val);
+      updateSession(exercise, { input: val });
     } else if (hasNonLatinText(val)) {
       setKeyboardHint(true);
     }
@@ -197,32 +234,18 @@ export const useNumberPractice = () => {
       setTempMax(newMin);
     }
     // 重置 pool 以適應新範圍
-    poolRef.current = [];
+    poolRef.current = { test: [], number: [] };
   };
 
   const handleCheck = () => {
-    if (currentNumber === null || !userInput.trim()) return;
-    const representation = getFrenchRepresentation(currentNumber);
-    const correctWord = representation.word.toLowerCase();
-    const input = userInput.trim().toLowerCase();
+    if (!exercise || currentNumber === null || !userInput.trim()) return;
+    const correct =
+      exercise === "number"
+        ? isNumberAnswerCorrect(userInput, currentNumber)
+        : isSpellingAnswerCorrect(userInput, getFrenchRepresentation(currentNumber).word);
 
-    // Make matching more forgiving without changing the French spelling shown in the answer.
-    // Both strings are already lowercase from the lines above.
-    const normalize = (str: string) =>
-      str
-        // Split accented letters into a base letter and a mark: é → e + accent.
-        .normalize("NFD")
-        // Remove those marks: zéro → zero. This does not remove all non-English letters.
-        .replace(/\p{M}/gu, "")
-        // Treat hyphens like spaces: dix-neuf → dix neuf.
-        .replace(/-/g, " ")
-        // Keep one space between words, even if several were typed.
-        .replace(/\s+/g, " ")
-        // Remove spaces at the start and end.
-        .trim();
-
-    if (normalize(input) === normalize(correctWord)) {
-      setFeedback("correct");
+    if (correct) {
+      updateSession(exercise, { feedback: "correct" });
       confetti({
         particleCount: 100,
         spread: 70,
@@ -231,7 +254,7 @@ export const useNumberPractice = () => {
         disableForReducedMotion: true,
       });
     } else {
-      setFeedback("incorrect");
+      updateSession(exercise, { feedback: "incorrect" });
     }
   };
 
@@ -279,7 +302,7 @@ export const useNumberPractice = () => {
     setMode,
     reducedMotion,
     inputRef,
-    generateRandomNumber,
+    numberInputRef,
     handleNextQuestion,
     handleLookup,
     playLookupAudio,

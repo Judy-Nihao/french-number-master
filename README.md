@@ -11,13 +11,14 @@ French numbers follow fixed composition rules — for example, `quatre-vingt-dix
 ## Features
 
 - Random number prompts — type the French spelling to answer
+- Read French numbers — type the digits to answer
 - Customizable practice range (0 to 999,999,999,999,999)
 - IPA phonetic transcription
 - Look up the French spelling of any number on demand
 - Recorded pronunciation with browser text-to-speech fallback
 - Desktop exercise sidebar and a fixed bottom exercise menu on mobile
 
-Number → Spelling and Lookup are available. Spelling → Number and Listening → Number are planned and disabled; the mobile menu labels them “Coming soon”. The mobile menu supports keyboard focus, Escape, and outside-click dismissal.
+Number → Spelling, Spelling → Number and Lookup are available. Listening → Number is planned and disabled; the mobile menu labels it “Coming soon”. Each exercise keeps its own question and draft when you switch. Spelling → Number accepts plain digits only (leading zeros are fine, so `092` counts as 92) and is checked in the browser against the drawn number. The mobile menu supports keyboard focus, Escape, and outside-click dismissal.
 
 ## Speech Technology
 
@@ -56,13 +57,14 @@ npm run build  # Production build
 ## 功能
 
 - 隨機出題，輸入對應的法語單字來作答
+- 看法語數字，輸入阿拉伯數字作答
 - 自訂練習範圍（0 到 999,999,999,999,999）
 - 顯示 IPA 國際音標
 - 直接查詢任意數字的法語寫法
 - 預存發音音檔，搭配瀏覽器朗讀備援
 - 桌面題型側欄與手機固定底部選單
 
-目前可用 Number → Spelling 與 Lookup；Spelling → Number 和 Listening → Number 尚未開放，手機選單標示為「Coming soon」。手機選單支援鍵盤焦點、Esc 及點擊背景關閉。
+目前可用 Number → Spelling、Spelling → Number 與 Lookup；Listening → Number 尚未開放，手機選單標示為「Coming soon」。切換題型時，各題型保留自己的題目與草稿。Spelling → Number 只接受純數字（可有前導零，例如 `092` 視為 92），在瀏覽器內與出題數字比對。手機選單支援鍵盤焦點、Esc 及點擊背景關閉。
 
 ## 語音技術
 

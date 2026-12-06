@@ -4,6 +4,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { getFrenchRepresentation } from "../src/utils/frenchConverter";
+import * as answerCheck from "../src/utils/answerCheck";
 
 // Exercise the real hook's media lifecycle without network, audio hardware, or paid APIs.
 // These tests use one render; React refs/state and effect cleanup are boundary doubles.
@@ -209,7 +210,9 @@ const createPracticeHarness = () => {
     useState: (initial: unknown) => {
       const index = cursor++;
       slots[index] ??= { value: initial };
-      return [slots[index].value, (value: unknown) => {
+      // Match React: functional updates receive the latest committed value.
+      return [slots[index].value, (update: unknown) => {
+        const value = typeof update === "function" ? update(slots[index].value) : update;
         if (Object.is(slots[index].value, value)) return;
         slots[index].value = value;
         dirty = true;
@@ -246,6 +249,7 @@ const createPracticeHarness = () => {
       if (name === "motion/react") return { useReducedMotion: () => true };
       if (name === "canvas-confetti") return () => {};
       if (name === "../utils/frenchConverter") return { getFrenchRepresentation };
+      if (name === "../utils/answerCheck") return answerCheck;
       throw new Error(`Unexpected module: ${name}`);
     },
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
@@ -309,4 +313,29 @@ test("lookup preloads only the final valid value after typing pauses; mode switc
   const countAfterModeSwitch = h.preloaded.length;
   h.flushTimers();
   assert.equal(h.preloaded.length, countAfterModeSwitch);
+});
+
+test("Spelling → Number preloads its own question and keeps a separate draft", () => {
+  const h = createPracticeHarness();
+  let controller = h.render();
+  controller.handleAnswerInput({ target: { value: "qu" } });
+  controller = h.render();
+  const spellingNumber = controller.currentNumber;
+  controller.setMode("number");
+  controller = h.render();
+  assert.equal(controller.userInput, "");
+  assert.equal(h.preloaded.at(-1), controller.currentNumber);
+  controller.handleAnswerInput({ target: { value: "-1" } });
+  controller = h.render();
+  assert.equal(controller.userInput, "", "signs are not digits");
+  controller.handleAnswerInput({ target: { value: "0" + controller.currentNumber } });
+  controller = h.render();
+  controller.handleCheck();
+  controller = h.render();
+  assert.equal(controller.feedback, "correct");
+  controller.setMode("test");
+  controller = h.render();
+  assert.equal(controller.userInput, "qu");
+  assert.equal(controller.feedback, null);
+  assert.equal(controller.currentNumber, spellingNumber);
 });

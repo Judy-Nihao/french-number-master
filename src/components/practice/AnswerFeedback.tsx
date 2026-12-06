@@ -8,6 +8,8 @@ type AnswerFeedbackProps = {
   feedback: "correct" | "incorrect";
   isPlaying: boolean;
   playAudio: () => void;
+  // The headline is whatever the learner had to produce; the prompt follows as context.
+  answer?: "word" | "number";
 };
 
 export const AnswerFeedback = ({
@@ -15,6 +17,7 @@ export const AnswerFeedback = ({
   feedback,
   isPlaying,
   playAudio,
+  answer = "word",
 }: AnswerFeedbackProps) => {
   const representation = getFrenchRepresentation(currentNumber);
   const reducedMotion = useReducedMotion();
@@ -51,12 +54,18 @@ export const AnswerFeedback = ({
           <div
             className={cn(
               "text-2xl md:text-[1.75rem] leading-snug font-bold wrap-anywhere",
+              answer === "number" && "tabular-nums",
               feedback === "incorrect" ? "text-app-red" : "text-app-dark",
             )}
           >
-            {representation.word}
+            {answer === "number" ? currentNumber : representation.word}
           </div>
         </div>
+        {answer === "number" && (
+          <div className="text-base font-semibold text-app-dark wrap-anywhere">
+            {representation.word}
+          </div>
+        )}
         <div className="text-sm font-medium text-app-dark/75 wrap-anywhere">
           {representation.ipa}
         </div>

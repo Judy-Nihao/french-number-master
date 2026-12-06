@@ -14,7 +14,7 @@ type NavigationEntry = {
 // Navigation can grow without treating unfinished exercises as playable modes.
 export const PRACTICE_NAVIGATION: readonly NavigationEntry[] = [
   { id: "write-french", label: "Number → Spelling", icon: Pencil, available: true, mode: "test" },
-  { id: "write-number", label: "Spelling → Number", icon: ArrowLeftRight, available: false },
+  { id: "write-number", label: "Spelling → Number", icon: ArrowLeftRight, available: true, mode: "number" },
   { id: "listen-choose", label: "Listening → Number", icon: Headphones, available: false },
   { id: "lookup", label: "Lookup", icon: Search, available: true, mode: "lookup" },
 ];

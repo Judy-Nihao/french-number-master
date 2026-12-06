@@ -9,6 +9,7 @@ import { DesktopExerciseNavigation, MobileExerciseNavigation } from "./component
 import { RangeSettings } from "./components/practice/RangeSettings";
 import { SpellingPanel } from "./components/practice/SpellingPanel";
 import { LookupPanel } from "./components/practice/LookupPanel";
+import { NumberPanel } from "./components/practice/NumberPanel";
 import { useNumberPractice } from "./hooks/useNumberPractice";
 import { useKeyboardViewport } from "./hooks/useKeyboardViewport";
 
@@ -44,7 +45,8 @@ const App = () => {
 
             <div ref={alignmentRef} id="practice-content">
               {/* Main Exercise Card */}
-              <Card data-mode={mode === "test" ? "spelling" : "lookup"}>
+              {/* Both practice exercises share the practice glow; Lookup keeps its own. */}
+              <Card data-mode={mode === "lookup" ? "lookup" : "spelling"}>
                 <AnimatedHeight>
                   <AnimatePresence mode="popLayout" initial={false}>
                     {/* popLayout removes the exiting panel from measurement while the incoming panel sets the target height. */}
@@ -57,7 +59,7 @@ const App = () => {
                       animate={{ opacity: 1, x: 0 }}
                       exit={{
                         opacity: 0,
-                        x: reducedMotion ? 0 : mode === "test" ? -6 : 6,
+                        x: reducedMotion ? 0 : mode === "lookup" ? 6 : -6,
                       }}
                       transition={{
                         duration: reducedMotion ? 0 : 0.18,
@@ -66,6 +68,8 @@ const App = () => {
                     >
                       {mode === "test" ? (
                         <SpellingPanel {...practice} />
+                      ) : mode === "number" ? (
+                        <NumberPanel {...practice} />
                       ) : (
                         <LookupPanel {...practice} />
                       )}
@@ -74,7 +78,7 @@ const App = () => {
                 </AnimatedHeight>
               </Card>
               <AnimatedHeight className="overflow-visible">
-                {mode === "test" && practice.feedback !== null && (
+                {mode !== "lookup" && practice.feedback !== null && (
                   <div className="flex justify-center pt-4">
                     <Button
                       variant="next"

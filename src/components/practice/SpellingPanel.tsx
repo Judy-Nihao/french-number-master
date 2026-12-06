@@ -1,9 +1,8 @@
 import { cn } from "../../lib/utils";
 import { AutoResizeTextarea } from "../ui/AutoResizeTextarea";
-import { Button } from "../ui/Button";
 import { AnswerFeedback } from "./AnswerFeedback";
+import { CheckAnswerButton } from "./CheckAnswerButton";
 import { motion } from "motion/react";
-import { CornerDownLeft } from "lucide-react";
 import type { PracticeController } from "../../hooks/useNumberPractice";
 
 // Three size bands use container width rather than per-digit style overrides.
@@ -86,28 +85,7 @@ export const SpellingPanel = ({
         </div>
 
         {feedback === null && (
-          <Button
-            variant="primary"
-            onClick={handleCheck}
-            disabled={!userInput}
-            aria-describedby="check-answer-shortcut"
-            aria-keyshortcuts="Enter"
-            className="group/shortcut relative flex items-center justify-center gap-2"
-          >
-            Check Answer
-            <CornerDownLeft
-              size={16}
-              aria-hidden="true"
-              className="shrink-0 opacity-60"
-            />
-            <span
-              id="check-answer-shortcut"
-              role="tooltip"
-              className="pointer-events-none absolute bottom-[calc(100%+0.5rem)] hidden whitespace-nowrap rounded-field border-control border-app-border bg-app-card px-3 py-2 text-xs font-medium text-app-dark opacity-0 transition-opacity md:block group-hover/shortcut:opacity-100 group-focus-visible/shortcut:opacity-100"
-            >
-              Press Enter to check
-            </span>
-          </Button>
+          <CheckAnswerButton onClick={handleCheck} disabled={!userInput} />
         )}
       </div>
     </div>
