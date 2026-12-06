@@ -115,9 +115,10 @@ const checks = `async (page) => {
     check(await sidebar.isVisible(), "Desktop navigation must be visible at " + width);
     check(!await trigger.isVisible(), "Desktop must not have duplicate mobile navigation");
     const { card, title } = await getMetrics();
-    // The narrower desktop revision preserves the shared inset while reducing the shell width.
-    check(Math.abs(card.width - 448) < 1, "Practice card was stretched at " + width);
+    // Restore the original single-panel desktop width; the sidebar adds to the workspace.
+    check(Math.abs(card.width - 512) < 1, "Practice card was stretched at " + width);
     await checkNestedGeometry();
+    check((await exercise.boundingBox()).width >= 462, "Answer area must retain the original single-panel desktop content width");
     check(await sidebar.locator("svg").count() === 0, "Desktop navigation must be text only");
     check(await sidebar.getByText("Coming soon", { exact: true }).count() === 0, "Desktop navigation must omit Coming soon labels");
     selectedDesktopColor = await sidebar.locator('[aria-current="page"]').evaluate((node) => getComputedStyle(node).backgroundColor);
