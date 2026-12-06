@@ -137,8 +137,11 @@ const checks = `async (page) => {
       const bounds = node.getBoundingClientRect(), start = first.getBoundingClientRect(), end = footer.getBoundingClientRect();
       return { outer: parseFloat(getComputedStyle(node).borderTopLeftRadius), inner: parseFloat(getComputedStyle(first).borderTopLeftRadius), left: start.left - bounds.left, top: start.top - bounds.top, bottom: bounds.bottom - end.bottom, border: parseFloat(getComputedStyle(footer).borderTopWidth) };
     });
-    check(Math.abs(navGeometry.outer - navGeometry.inner - navGeometry.left) < 0.1 && Math.abs(navGeometry.left - navGeometry.top) < 0.1, "Sidebar nested corners are not concentric");
+    check(Math.abs(navGeometry.outer - navGeometry.inner - navGeometry.left) < 0.1, "Sidebar horizontal corner inset must match its radius difference");
     check(Math.abs(navGeometry.bottom - navGeometry.left) < 0.1 && navGeometry.border > 0, "Lookup must have an outlined footer anchored at the shared inset");
+    const rangeStart = await page.getByRole("textbox", { name: "Minimum practice number" }).boundingBox();
+    check(Math.abs(navBounds.y + navGeometry.top - rangeStart.y) < 0.1, "Navigation and range controls must share the same vertical starting point");
+    check(Math.abs(navGeometry.left - (rangeStart.x - card.x)) < 0.1, "Both panels must share the same horizontal content inset");
     await checkDesktopEdges("Question at " + width);
   }
   await page.setViewportSize({ width: 1440, height: 400 });

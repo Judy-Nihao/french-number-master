@@ -19,7 +19,7 @@ const ExerciseList = ({
   onChange,
   mobile = false,
 }: NavigationProps & { mobile?: boolean }) => (
-  <div className={cn("flex flex-col gap-4", !mobile && "grow")}>
+  <div className={cn("flex flex-col gap-4", !mobile && "grow pt-4")}>
     {PRACTICE_NAVIGATION.map((entry) => {
       const selected = entry.available && entry.mode === mode;
       const Icon = entry.icon;
@@ -72,7 +72,7 @@ const ExerciseList = ({
 export const DesktopExerciseNavigation = (props: NavigationProps) => (
   <nav
     aria-label="Exercise navigation"
-    className="hidden w-60 shrink-0 self-stretch rounded-card border-control border-app-border/60 bg-app-shell concentric-shell-padding shadow-elevation-control lg:row-start-2 lg:flex lg:flex-col"
+    className="hidden w-60 shrink-0 self-stretch border-control border-app-border/60 bg-app-shell comfortable-shell shadow-elevation-control lg:row-start-2 lg:flex lg:flex-col"
   >
     <ExerciseList {...props} />
   </nav>

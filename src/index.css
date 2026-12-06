@@ -61,7 +61,7 @@
   padding: calc(var(--radius-card) - var(--radius-card-inner) - var(--border-width-control));
 }
 
-/* Desktop tool needs more breathing room. Keep its inner R16 and derive
+/* Desktop panels share more breathing room. Keep the inner R16 and derive
    the outer corner from the 24px total inset, including its border once. */
 @utility comfortable-shell {
   border-radius: calc(var(--radius-card-inner) + --spacing(6));
