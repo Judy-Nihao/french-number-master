@@ -114,8 +114,8 @@ const checks = `async (page) => {
     check(await sidebar.isVisible(), "Desktop navigation must be visible at " + width);
     check(!await trigger.isVisible(), "Desktop must not have duplicate mobile navigation");
     const { card, title } = await getMetrics();
-    // The approved redesign keeps the shell width and derives nested corners from measured inset.
-    check(Math.abs(card.width - 512) < 1, "Practice card was stretched at " + width);
+    // The narrower desktop revision preserves the shared inset while reducing the shell width.
+    check(Math.abs(card.width - 448) < 1, "Practice card was stretched at " + width);
     await checkNestedGeometry();
     check(Math.abs(title.x - (await sidebar.boundingBox()).x) < 1, "Product title must align with the sidebar left edge");
     const workspace = await tool.evaluate((node) => {
