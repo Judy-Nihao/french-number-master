@@ -22,15 +22,36 @@ const checks = `async (page) => {
   const tool = page.getByRole("group", { name: "Number practice", exact: true });
   const trigger = page.getByRole("button", { name: /^Choose exercise:/ });
   const dialog = page.getByRole("dialog", { name: "Choose an exercise" });
+  const checkDesktopEdges = async (state) => {
+    await page.waitForFunction(() => {
+      const nav = document.querySelector('nav[aria-label="Exercise navigation"]').getBoundingClientRect();
+      const card = document.querySelector('[role="group"][aria-label="Number practice"]').getBoundingClientRect();
+      return Math.abs(nav.top - card.top) < 1 && Math.abs(nav.bottom - card.bottom) < 1;
+    }, undefined, { timeout: 3000 }).catch(async () => {
+      const nav = await sidebar.boundingBox();
+      const card = await tool.boundingBox();
+      throw new Error(state + ": desktop card edges differ: " + JSON.stringify({ nav, card }));
+    });
+  };
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await checkDesktopEdges("Initial desktop question");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
-  // Freeze actual CSS animations halfway to verify visible travel, not just class names.
-  await page.locator("dialog").evaluate((node) => node.addEventListener("animationstart", () => {
-    for (const animation of node.getAnimations()) {
+  // Wait for the pause to commit before sampling; animationstart can fire per pseudo-element.
+  const freezeAtMidpoint = async () => dialog.evaluate(async (node) => {
+    // Flush the pseudo-element as well: its animation may be created after the sheet's.
+    getComputedStyle(node, "::backdrop").opacity;
+    await new Promise(requestAnimationFrame);
+    const animations = document.getAnimations().filter((animation) =>
+      animation instanceof CSSAnimation && animation.animationName.startsWith("exercise-"),
+    );
+    for (const animation of animations) {
       animation.pause();
+      await animation.ready;
       animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
     }
-  }));
+    await new Promise(requestAnimationFrame);
+  });
   const checkMidpoint = async (label) => {
     const sample = await dialog.evaluate((node) => ({
       open: node.open,
@@ -45,11 +66,11 @@ const checks = `async (page) => {
     check(sample.backdrop > 0 && sample.backdrop < 1, label + " backdrop does not fade");
   };
   await trigger.click();
-  await page.waitForTimeout(50);
+  await freezeAtMidpoint();
   await checkMidpoint("Opening drawer");
   await dialog.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()));
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(50);
+  await freezeAtMidpoint();
   await checkMidpoint("Closing drawer");
   await dialog.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()));
   await dialog.waitFor({ state: "hidden" });
@@ -76,19 +97,24 @@ const checks = `async (page) => {
       return { top: rect.top, height: rect.height, viewport: innerHeight };
     });
     check(Math.abs(workspace.top + workspace.height / 2 - workspace.viewport / 2) < 1, "Desktop workspace is not vertically centered at " + width);
+    await checkDesktopEdges("Question at " + width);
   }
   await page.setViewportSize({ width: 1440, height: 400 });
   check((await page.getByRole("heading", { level: 1 }).boundingBox()).y >= 0, "Short desktop viewport clips the title");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  check(await sidebar.getByRole("button", { name: /Write Number/ }).isDisabled(), "Unfinished number exercise is enabled");
-  check(await sidebar.getByRole("button", { name: /Listen & Choose/ }).isDisabled(), "Unfinished listening exercise is enabled");
+  check(await sidebar.getByRole("button", { name: /French → Number/ }).isDisabled(), "Unfinished number exercise is enabled");
+  check(await sidebar.getByRole("button", { name: /Audio → Number/ }).isDisabled(), "Unfinished listening exercise is enabled");
+  check(await sidebar.getByRole("button", { name: "Number → French", exact: true }).count() === 1, "Practice navigation must use one concise label");
+  check(await sidebar.getByText("Write French", { exact: true }).count() === 0, "Duplicate exercise title is still visible");
 
   const answer = page.getByRole("textbox", { name: "French spelling" });
   await answer.fill("bonjour");
   await sidebar.getByRole("button", { name: "Lookup", exact: true }).click();
   const lookup = page.getByRole("textbox", { name: "Enter a number" });
+  await checkDesktopEdges("Empty lookup");
   await lookup.fill("19");
   await page.getByText("dix-neuf", { exact: true }).waitFor();
+  await checkDesktopEdges("Lookup result");
   const speechToast = page.getByText("Using your device’s French voice.", { exact: true });
   check(await speechToast.count() === 0, "Silent preload must not show a fallback notice");
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
@@ -104,7 +130,7 @@ const checks = `async (page) => {
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
   await speechToast.waitFor();
   check(await page.getByRole("textbox", { name: "Minimum practice number" }).isDisabled(), "Lookup must disable practice range");
-  await sidebar.getByRole("button", { name: /Write French/ }).click();
+  await sidebar.getByRole("button", { name: /Number → French/ }).click();
   await speechToast.waitFor({ state: "hidden" });
   check(await answer.inputValue() === "bonjour", "Mode switching lost the answer draft");
 
@@ -121,8 +147,8 @@ const checks = `async (page) => {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Horizontal overflow at " + width);
     await trigger.click();
     await dialog.waitFor();
-    check(await dialog.getByRole("button", { name: /Write Number/ }).isDisabled(), "Coming soon row must stay disabled");
-    check(await dialog.getByRole("button", { name: /Listen & Choose/ }).isDisabled(), "Coming soon row must stay disabled");
+    check(await dialog.getByRole("button", { name: /French → Number/ }).isDisabled(), "Coming soon row must stay disabled");
+    check(await dialog.getByRole("button", { name: /Audio → Number/ }).isDisabled(), "Coming soon row must stay disabled");
     await page.keyboard.press("Tab");
     check(await page.evaluate(() => document.querySelector("dialog").contains(document.activeElement)), "Modal focus escaped");
     await page.keyboard.press("Escape");
@@ -155,17 +181,20 @@ const checks = `async (page) => {
   check(await sidebar.isVisible(), "Resizing with open sheet must restore desktop navigation");
   check(await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== "hidden"), "Closing the sheet left the page locked");
 
-  await sidebar.getByRole("button", { name: /Write French/ }).click();
+  await sidebar.getByRole("button", { name: /Number → French/ }).click();
   const minimum = page.getByRole("textbox", { name: "Minimum practice number" });
   const maximum = page.getByRole("textbox", { name: "Maximum practice number" });
   await minimum.fill("5"); await maximum.fill("5");
   await page.getByRole("button", { name: "Apply Changes" }).click();
   await answer.fill("cinq"); await answer.press("Enter");
   await page.getByText("PERFECT", { exact: false }).waitFor();
+  await checkDesktopEdges("Correct answer");
   await page.getByRole("button", { name: "Next question" }).click();
   check(await answer.isEnabled() && await answer.inputValue() === "", "Next question did not reset the answer");
+  await checkDesktopEdges("Next question");
   await answer.fill("wrong"); await answer.press("Enter");
   await page.getByText("Correct Answer", { exact: true }).waitFor();
+  await checkDesktopEdges("Incorrect answer");
   await page.getByRole("button", { name: "Next question" }).click();
 
   // Real long content must fit without relying on guessed pixel heights.
@@ -178,6 +207,7 @@ const checks = `async (page) => {
   await answer.fill("wrong"); await answer.press("Enter");
   await page.getByText("Correct Answer", { exact: true }).waitFor();
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Long answer overflow");
+  await checkDesktopEdges("Long answer");
   await page.setViewportSize({ width: 390, height: 600 });
   await trigger.click();
   await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
