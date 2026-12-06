@@ -200,6 +200,13 @@ const checks = `async (page) => {
     await checkNestedGeometry();
     check((await exercise.boundingBox()).width >= 462, "Answer area must retain the original single-panel desktop content width");
     check(await sidebar.locator("svg").count() === 0, "Desktop navigation must be text only");
+    // Layering (2026-12-07 direction B): white outer panel floats above both the gray page and the slightly gray question card.
+    const surfaceLevels = await page.evaluate(() => {
+      const lum = (el) => { const [r, g, b] = getComputedStyle(el).backgroundColor.match(/[\\d.]+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const tool = document.querySelector('[role="group"][aria-label="Number practice"]');
+      return { page: lum(document.body), panel: lum(tool), card: lum(tool.querySelector(".exercise-surface")) };
+    });
+    check(surfaceLevels.panel > surfaceLevels.page && surfaceLevels.panel > surfaceLevels.card, "Outer panel must be the brightest layer: " + JSON.stringify(surfaceLevels));
     // Outer cards share one restrained shadow: faint layers, short reach.
     const outerShadows = await page.evaluate(() => [document.querySelector('[role="group"][aria-label="Number practice"]'), ...document.querySelectorAll('nav[aria-label="Exercise navigation"] > *')].map((el) => getComputedStyle(el).boxShadow));
     const shadowLayers = (value) => value.split(/,(?![^(]*\\))/).map((layer) => ({ alpha: Number(layer.match(/rgba?\\([^)]*,\\s*([\\d.]+)\\)/)?.[1] ?? 1), blur: Number(layer.match(/(-?[\\d.]+)px\\s+(-?[\\d.]+)px\\s+([\\d.]+)px/)?.[3] ?? 0) }));

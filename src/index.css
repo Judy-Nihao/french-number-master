@@ -39,12 +39,14 @@
   --color-app-border: #dfe1e4;
   /* Input edges identify the field, so they meet WCAG 1.4.11: 3.06:1 on the shell, 3.22:1 on white. */
   --color-app-input-border: #8a9097;
-  --color-app-shell: #f8f9fa;
+  /* Outer panels are the brightest layer so they lift cleanly off the gray page (88c8ad2 layering). */
+  --color-app-shell: #ffffff;
   --color-app-answer: #e3eddc;
-  --color-app-card: #ffffff;
-  --color-app-glow-lime: #edf4cf;
-  --color-app-glow-mint: #d6f0e3;
-  --color-app-glow-lavender: #eeebf7;
+  /* Question card and controls sit one step grayer inside the white panel. */
+  --color-app-card: #fafbfc;
+  --color-app-glow-lime: #e5edb5;
+  --color-app-glow-mint: #c5e9dc;
+  --color-app-glow-lavender: #dedbf5;
   /* Hover must read as interaction, not as the disabled gray (app-bg #eceef0): keep it clearly darker. */
   --color-app-control-hover: #e2e5e1;
   --color-app-control-active: #d5d9d4;
