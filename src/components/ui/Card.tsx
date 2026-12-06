@@ -11,7 +11,7 @@ const variants: Record<CardVariant, string> = {
   exercise:
     "exercise-surface shrink-0 rounded-card-inner shadow-elevation-subtle overflow-hidden relative",
   range:
-    "p-4 md:p-3 rounded-card-inner border-control border-app-border",
+    "bg-transparent p-4 md:p-3",
   lookupResult: "bg-transparent rounded-none pt-6 border-t border-app-dark/20",
 };
 

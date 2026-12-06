@@ -53,7 +53,7 @@ export const RangeSettings = ({
           onChange={handleRangeInput(setTempMin)}
           className="md:w-20 md:justify-self-center"
         />
-        <span className="text-app-dark/30 text-xs font-bold">to</span>
+        <span className="text-app-dark/60 text-xs font-bold">to</span>
         <NumberInput
           onCompositionUpdate={handleCompositionUpdate}
           onBlur={dismissKeyboardHint}

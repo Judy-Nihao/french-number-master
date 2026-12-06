@@ -98,7 +98,7 @@ export const MobileExerciseNavigation = ({ mode, onChange }: NavigationProps) =>
         aria-expanded={isOpen}
         aria-controls="exercise-menu"
         onClick={open}
-        className="safe-navigation-bottom fixed inset-x-4 z-30 mx-auto flex h-13 max-w-lg cursor-pointer items-center gap-4 rounded-card border-control border-app-border bg-app-shell px-5 text-app-dark shadow-none transition-colors hover:bg-app-control-hover active:bg-app-control-active focus-visible:control-focus lg:hidden"
+        className="safe-navigation-bottom fixed inset-x-4 z-30 mx-auto flex h-13 max-w-lg cursor-pointer items-center gap-4 rounded-card-inner border-control border-app-border bg-app-shell px-5 text-app-dark shadow-none transition-colors hover:bg-app-control-hover active:bg-app-control-active focus-visible:control-focus lg:hidden"
       >
         <Menu size={24} aria-hidden="true" />
         <span className="flex-1 text-left text-base font-semibold">{getPracticeLabel(mode)}</span>
