@@ -38,7 +38,7 @@ const App = () => {
           </header>
 
           <DesktopExerciseNavigation mode={mode} onChange={setMode} />
-          <Card variant="tool" role="group" aria-label="Number practice" className="w-full max-w-lg self-start lg:col-start-2 lg:row-start-2 lg:w-lg">
+          <Card variant="tool" role="group" aria-label="Number practice" className="w-full max-w-lg self-start lg:self-stretch lg:col-start-2 lg:row-start-2 lg:w-lg">
             {/* Range settings */}
             <RangeSettings {...practice} />
 
