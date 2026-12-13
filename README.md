@@ -2,42 +2,38 @@
 
 Live demo: https://french-number-master.vercel.app/
 
-A client-side web app for practicing French number spelling and looking up pronunciation.
+Practice French numbers by reading, writing and listening, or look any number up.
+
+## How to Play
+
+Pick a mode from the sidebar (or the bottom menu on mobile):
+
+- **Number → Spelling** — see a number, type it in French. Accents, hyphens and capitals are forgiven.
+- **Spelling → Number** — see the French, type the digits.
+- **Listening → Number** — tap play, then pick the number you heard from four choices (keys 1–4 work too). The next question plays when you press Next.
+- **Lookup** — type any number to see its French spelling and IPA, and hear it.
+
+Set the practice range (0 to 999,999,999,999,999) and press Apply Changes. After each answer you get the correct number, French spelling, IPA and pronunciation.
 
 ## Browser-based Conversion
 
 French numbers follow fixed composition rules — for example, `quatre-vingt-dix-neuf` (99) literally means "four-twenties-nineteen." Integers from 0 to 999,999,999,999,999 can be built recursively by algorithm. All spelling and IPA conversion runs in the browser, without a database or external conversion API. Pronunciation plays a recording from Supabase Storage when one exists, and otherwise uses the browser’s built-in voice.
 
-## Features
-
-- Random number prompts — type the French spelling to answer
-- Read French numbers — type the digits to answer
-- Listen to a number — pick it from four choices
-- Customizable practice range (0 to 999,999,999,999,999)
-- IPA phonetic transcription
-- Look up the French spelling of any number on demand
-- Recorded pronunciation with browser text-to-speech fallback
-- Desktop exercise sidebar and a fixed bottom exercise menu on mobile
-
-Number → Spelling, Spelling → Number, Listening → Number and Lookup are all available. Each exercise keeps its own question and draft when you switch. Spelling → Number accepts plain digits only (leading zeros are fine, so `092` counts as 92) and is checked in the browser against the drawn number. The mobile menu supports keyboard focus, Escape, and outside-click dismissal.
-
 # French Number Master（中文）
 
-練習法語數字拼字與查詢發音的前端網站。
+用讀、寫、聽三種方式練習法語數字，也能查詢任意數字。
+
+## 玩法
+
+從側欄（手機為底部選單）選擇模式：
+
+- **Number → Spelling**：看數字，輸入法文拼字。重音、連字號與大小寫不影響對錯。
+- **Spelling → Number**：看法文，輸入阿拉伯數字。
+- **Listening → Number**：按播放，從四個選項選出聽到的數字（也可按鍵盤 1–4）。按 Next 會自動播下一題。
+- **Lookup**：輸入任意數字，查看法文拼字、IPA 並聽發音。
+
+設定練習範圍（0 到 999,999,999,999,999）後按 Apply Changes。每題作答後會顯示正確數字、法文拼字、IPA 與發音。
 
 ## 在瀏覽器內轉換
 
 法語數字有固定的拼接邏輯，例如 `quatre-vingt-dix-neuf`（99）是由「四個二十」加「十九」組合而成。0 到 999,999,999,999,999 的整數可用演算法遞迴拼出來。拼字與 IPA 轉換都在瀏覽器內完成，不需要資料庫或外部轉換 API；播放發音時，先從 Supabase Storage 下載錄音；沒有錄音就改用瀏覽器語音。
-
-## 功能
-
-- 隨機出題，輸入對應的法語單字來作答
-- 看法語數字，輸入阿拉伯數字作答
-- 聽法語數字，從四個選項中選出答案
-- 自訂練習範圍（0 到 999,999,999,999,999）
-- 顯示 IPA 國際音標
-- 直接查詢任意數字的法語寫法
-- 預存發音音檔，搭配瀏覽器朗讀備援
-- 桌面題型側欄與手機固定底部選單
-
-Number → Spelling、Spelling → Number、Listening → Number 與 Lookup 都可使用。切換題型時，各題型保留自己的題目與草稿。Spelling → Number 只接受純數字（可有前導零，例如 `092` 視為 92），在瀏覽器內與出題數字比對。手機選單支援鍵盤焦點、Esc 及點擊背景關閉。
