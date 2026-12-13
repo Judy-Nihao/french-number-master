@@ -77,8 +77,10 @@
   padding-bottom: calc(6rem + var(--safe-area-bottom));
 }
 
+/* 4px more than the home indicator inset or 16px (2026-12-13): on an iPhone 16 Plus the Lookup row
+   sat right on the indicator. */
 @utility safe-sheet-bottom {
-  padding-bottom: max(1rem, var(--safe-area-bottom));
+  padding-bottom: calc(max(--spacing(4), var(--safe-area-bottom)) + --spacing(1));
 }
 
 :root:has(.exercise-menu[open]) {
