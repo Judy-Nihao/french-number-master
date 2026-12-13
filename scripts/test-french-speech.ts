@@ -426,6 +426,7 @@ const createPracticeHarness = () => {
   };
   const spoken: { number: number; options: any }[] = [];
   let cancels = 0;
+  let speechCallbacks: any;
   const speech = {
     isPlaying: false,
     cancel: () => { cancels += 1; },
@@ -441,7 +442,7 @@ const createPracticeHarness = () => {
     exports: module.exports,
     require: (name: string) => {
       if (name === "react") return react;
-      if (name === "./useFrenchSpeech") return { useFrenchSpeech: () => speech };
+      if (name === "./useFrenchSpeech") return { useFrenchSpeech: (callbacks: any) => { speechCallbacks = callbacks; return speech; } };
       if (name === "motion/react") return { useReducedMotion: () => true };
       if (name === "canvas-confetti") return () => {};
       if (name === "../utils/frenchConverter") return { getFrenchRepresentation };
@@ -466,6 +467,9 @@ const createPracticeHarness = () => {
   };
   return {
     render, preloaded, spoken, cancels: () => cancels,
+    setPlaying: (playing: boolean) => { speech.isPlaying = playing; },
+    failSpeech: () => speechCallbacks.onError(),
+    startSpeech: () => speechCallbacks.onFallback(),
     flushTimers: () => {
       for (const [id, callback] of [...timers]) {
         timers.delete(id);
@@ -575,4 +579,34 @@ test("Listening: unavailable audio locks the choices until Skip", () => {
   controller.handleNextQuestion();
   controller = h.render();
   assert.equal(controller.unavailable, false);
+});
+
+
+test("all four modes can stop playback and recover notices without losing input", () => {
+  for (const mode of ["test", "number", "listen", "lookup"]) {
+    const h = createPracticeHarness();let c = h.render();c.setMode(mode);c = h.render();
+    if (mode === "lookup") c.handleLookup({ target: { value: "123" } });
+    else if (mode !== "listen") c.handleAnswerInput({ target: { value: mode === "test" ? "bonjour" : "123" } });
+    c = h.render();const draft = mode === "lookup" ? c.lookupValue : c.userInput;
+    h.failSpeech();c = h.render();assert.equal(c.speechError, true);const first = c.speechNotice;
+    h.setPlaying(true);c = h.render();const cancels = h.cancels();
+    if (mode === "lookup") c.playLookupAudio();else c.playAudio();
+    c = h.render();assert.ok(h.cancels() > cancels);assert.equal(c.speechNotice, 0);
+    assert.equal(mode === "lookup" ? c.lookupValue : c.userInput, draft);
+    h.setPlaying(false);c = h.render();
+    if (mode === "lookup") c.playLookupAudio();else c.playAudio();
+    h.failSpeech();c = h.render();assert.ok(c.speechNotice > first, "repeated errors must retrigger dismissed notices");
+    h.startSpeech();c = h.render();assert.equal(c.speechError, false);
+  }
+});
+
+
+test("late lookup preloading of the same number must not cancel device playback", () => {
+  const h = createHarness();fallBackToSpeech(h);
+  h.spoken[0].onstart();const cancels = h.cancellations();
+  h.speech.preload(14);
+  assert.equal(h.isPlaying(), true, "a pending lookup debounce must not interrupt the clicked audio");
+  assert.equal(h.cancellations(), cancels);
+  assert.equal(h.audios.length, 1);
+  h.spoken[0].onend();assert.equal(h.pendingTimers(), 0);
 });

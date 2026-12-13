@@ -41,6 +41,7 @@ export const useFrenchSpeech = ({ onFallback, onError }: {
 } = {}) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const activeRef = useRef(false);
+  const activeNumberRef = useRef<number | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const requestRef = useRef(0);
   const retryDeviceRef = useRef<number | null>(null);
@@ -64,6 +65,7 @@ export const useFrenchSpeech = ({ onFallback, onError }: {
     cleanupRef.current?.();
     cleanupRef.current = null;
     activeRef.current = false;
+    activeNumberRef.current = null;
     try {
       window.speechSynthesis?.cancel();
     } catch {
@@ -73,6 +75,8 @@ export const useFrenchSpeech = ({ onFallback, onError }: {
   }, []);
 
   const preload = useCallback((number: number | null) => {
+    // A lookup debounce can finish after the click has already switched to device speech.
+    if (number !== null && activeRef.current && activeNumberRef.current === number) return preparedRef.current?.audio ?? null;
     if (retryDeviceRef.current !== number) retryDeviceRef.current = null;
     if (number !== null && Number.isSafeInteger(number) && number >= 0) {
       const prepared = preparedRef.current;
@@ -109,6 +113,7 @@ export const useFrenchSpeech = ({ onFallback, onError }: {
     const audio = retryDevice ? null : preload(number);
     const request = requestRef.current;
     const isCurrent = () => request === requestRef.current;
+    activeNumberRef.current = number;
     activeRef.current = true;
     setIsPlaying(true);
 

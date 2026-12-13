@@ -14,7 +14,23 @@ const checks = `async (page) => {
   // Device speech is a boundary double: browser checks must not make sound.
   await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", {
     configurable: true,
-    value: { voices: [], spoken: 0, cancel: () => {}, getVoices() { return this.voices; }, speak(utterance) { this.spoken += 1; setTimeout(() => utterance.onend?.(), 0); } },
+    value: (() => {
+      const synth = {
+        voices: [], spoken: 0, cancelled: 0, behavior: "normal", utterance: null,
+        cancel: () => { synth.cancelled += 1; },
+        getVoices: () => synth.voices,
+        speak: (utterance) => {
+          synth.spoken += 1; synth.utterance = utterance;
+          const behavior = synth.behavior;
+          setTimeout(() => {
+            if (behavior === "silent") return;
+            utterance.onstart?.();
+            if (behavior === "normal") setTimeout(() => utterance.onend?.(), 20);
+          }, 0);
+        },
+      };
+      return synth;
+    })(),
   }));
   await page.goto(${JSON.stringify(url)});
   const sidebar = page.getByRole("navigation", { name: "Exercise navigation", exact: true });
@@ -530,6 +546,79 @@ const checks = `async (page) => {
   const sheet = await dialog.boundingBox();
   check(sheet.y >= 0 && sheet.y + sheet.height <= 601, "Sheet exceeds short viewport");
   await page.keyboard.press("Escape");
+  // Exercise actual controls with a silent/hanging device engine, never physical audio.
+  await dialog.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.reload();
+  await minimum.fill("5"); await maximum.fill("5");
+  await page.getByRole("button", { name: "Apply Changes" }).click();
+  const errorNotice = page.getByText("Audio couldn’t play. Tap the audio button to try again.", { exact: true });
+  for (const name of ["Lookup", "Number → Spelling", "Spelling → Number", "Listening → Number"]) {
+    await sidebar.getByRole("button", { name, exact: true }).click();
+    if (name === "Lookup") await lookup.fill("123");
+    else if (name !== "Listening → Number") {
+      const input = name === "Number → Spelling" ? answer : numberAnswer;
+      await input.fill(name === "Number → Spelling" ? "wrong" : "0");await input.press("Enter");
+      await page.locator("#answer-feedback").waitFor();
+    }
+    const playName = name === "Lookup" ? "Play lookup pronunciation" : name === "Listening → Number" ? "Play the number" : "Play answer pronunciation";
+    await page.evaluate(() => { speechSynthesis.behavior = "hold"; });
+    const before = await spokenCount();
+    await page.getByRole("button", { name: playName, exact: true }).first().click();
+    const stop = page.getByRole("button", { name: "Stop playback", exact: true }).first();
+    await stop.waitFor();check(await stop.isEnabled(), "Stop must remain enabled in " + name);
+    await page.waitForFunction((count) => speechSynthesis.spoken > count, before);
+    const cancels = await page.evaluate(() => speechSynthesis.cancelled);
+    // Retain an old callback to prove an engine calling after cancellation is harmless.
+    await page.evaluate(() => { window.lateSpeechError = speechSynthesis.utterance.onerror; });
+    if (name === "Number → Spelling") { await stop.focus(); await page.keyboard.press("Enter"); }
+    else await stop.click();
+    await page.getByRole("button", { name: playName, exact: true }).first().waitFor();
+    check(await page.evaluate(() => speechSynthesis.cancelled) > cancels, "Stop must cancel the engine");
+    await page.evaluate(() => window.lateSpeechError({ error: "synthesis-failed" }));
+    check(await errorNotice.count() === 0, "Cancelling must not show an error");
+    await speechToast.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: playName, exact: true }).first().click();
+    await page.waitForFunction(() => Boolean(speechSynthesis.utterance?.onerror));
+    await page.evaluate(() => speechSynthesis.utterance.onerror({ error: "synthesis-failed" }));
+    await errorNotice.waitFor();
+    check(await page.getByRole("button", { name: "Stop playback", exact: true }).count() === 0, "Failure must clear playback controls");
+    check(await speechToast.count() === 0, "Failure must replace the success notice");
+    if (name === "Lookup") check(await lookup.inputValue() === "123", "Failure lost lookup text");
+    if (name === "Listening → Number") check(await page.getByRole("button", { name: "Skip question" }).isEnabled(), "Failed listening must allow Skip");
+    await page.evaluate(() => { speechSynthesis.behavior = "normal"; });
+    const retryName = name === "Listening → Number" ? "Retry the number" : playName;
+    await page.getByRole("button", { name: retryName, exact: true }).first().click();
+    await speechToast.waitFor();await errorNotice.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: playName, exact: true }).first().waitFor();
+  }
+  // A device that accepts speak but never emits any event must time out visibly on mobile.
+  await sidebar.getByRole("button", { name: "Lookup", exact: true }).click();
+  await page.setViewportSize({ width: 430, height: 932 });
+  await page.evaluate(() => { speechSynthesis.behavior = "silent"; });
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await page.getByRole("button", { name: "Stop playback" }).waitFor();
+  await errorNotice.waitFor({ timeout: 12000 });
+  check(await page.getByRole("button", { name: "Play lookup pronunciation" }).isEnabled(), "Silent device timeout must unlock retry");
+  const errorBox = await errorNotice.locator("..").boundingBox();
+  check(errorBox.x >= 0 && errorBox.x + errorBox.width <= 430, "Mobile playback error exceeds viewport");
+  await page.evaluate(() => { speechSynthesis.behavior = "normal"; });
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await speechToast.waitFor();await errorNotice.waitFor({ state: "hidden" });
+  // Safe-area values are simulated; they do not claim an actual iPhone measurement.
+  for (const inset of [0, 34]) {
+    const safeArea = await page.addStyleTag({ content: ":root { --safe-area-bottom: " + inset + "px; }" });
+    await trigger.click();await dialog.waitFor();
+    await dialog.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    const gap = await dialog.evaluate((node) => {
+      const buttons = node.querySelectorAll('nav button');
+      const lookup = buttons[buttons.length - 1];
+      return node.getBoundingClientRect().bottom - lookup.getBoundingClientRect().bottom;
+    });
+    check(Math.abs(gap - (Math.max(16, inset) + 4)) < 1, "Sheet must add 4px beyond its safe-area floor: " + gap);
+    await page.keyboard.press("Escape");await dialog.waitFor({ state: "hidden" });
+    await safeArea.evaluate((node) => node.remove());
+  }
   check(await page.evaluate(() => {
     const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
     return new Set(ids).size === ids.length;

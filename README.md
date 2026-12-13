@@ -15,6 +15,8 @@ Pick a mode from the sidebar (or the bottom menu on mobile):
 
 Set the practice range (0 to 999,999,999,999,999) and press Apply Changes. After each answer you get the correct number, French spelling, IPA and pronunciation.
 
+While audio is loading or playing, press the square Stop button to cancel. If playback fails, press the audio button to retry; Listening also offers Skip.
+
 ## Browser-based Conversion
 
 French numbers follow fixed composition rules — for example, `quatre-vingt-dix-neuf` (99) literally means "four-twenties-nineteen." Integers from 0 to 999,999,999,999,999 can be built recursively by algorithm. All spelling and IPA conversion runs in the browser, without a database or external conversion API. Pronunciation plays a recording from Supabase Storage when one exists, and otherwise uses the browser’s built-in voice.
@@ -33,6 +35,8 @@ French numbers follow fixed composition rules — for example, `quatre-vingt-dix
 - **Lookup**：輸入任意數字，查看法文拼字、IPA 並聽發音。
 
 設定練習範圍（0 到 999,999,999,999,999）後按 Apply Changes。每題作答後會顯示正確數字、法文拼字、IPA 與發音。
+
+等待或播放時，可按方形 Stop 按鈕停止。播放失敗後可再按發音鈕重試；聽力題也可按 Skip 換題。
 
 ## 在瀏覽器內轉換
 

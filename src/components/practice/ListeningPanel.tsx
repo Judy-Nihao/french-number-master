@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Loader2, Volume2, VolumeX } from "lucide-react";
+import { Square, Volume2, VolumeX } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { AnswerFeedback } from "./AnswerFeedback";
@@ -51,7 +51,7 @@ export const ListeningPanel = ({
   }, [answered, unavailable, choices, handleChoose]);
 
   const hint = unavailable
-    ? "Can’t play this number on this device. Skip to the next one."
+    ? "Can’t play this number on this device. Try again or skip to the next one."
     : answered
       ? "Tap to hear it again"
       : "Listen, then choose the number";
@@ -64,15 +64,14 @@ export const ListeningPanel = ({
             ref={listenPlayRef}
             variant="play"
             onClick={playAudio}
-            disabled={unavailable}
-            aria-label={unavailable ? "Audio unavailable" : "Play the number"}
+            aria-label={isPlaying ? "Stop playback" : unavailable ? "Retry the number" : "Play the number"}
             aria-describedby="listen-hint"
             aria-busy={isPlaying}
           >
-            {unavailable ? (
+            {isPlaying ? (
+              <Square size={32} aria-hidden="true" fill="currentColor" />
+            ) : unavailable ? (
               <VolumeX size={40} strokeWidth={1.85} aria-hidden="true" />
-            ) : isPlaying ? (
-              <Loader2 size={40} aria-hidden="true" className="animate-spin" />
             ) : (
               <Volume2 size={40} strokeWidth={1.85} aria-hidden="true" />
             )}

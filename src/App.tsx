@@ -20,7 +20,7 @@ const App = () => {
   const { pageRef, alignmentRef } = useKeyboardViewport(mode);
   return (
     <MotionConfig reducedMotion="user">
-      <SpeechFallbackToast noticeId={practice.speechNotice} />
+      <SpeechFallbackToast noticeId={practice.speechNotice} failed={practice.speechError} />
       <FloatingNotice
         message="Switch to a Latin alphabet keyboard."
         visible={practice.keyboardHint}

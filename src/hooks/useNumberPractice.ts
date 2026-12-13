@@ -51,8 +51,15 @@ export const useNumberPractice = () => {
     listen: emptySession,
   });
   const [speechNotice, setSpeechNotice] = useState(0);
+  const [speechError, setSpeechError] = useState(false);
+  const speechNoticeSequence = useRef(0);
+  const showAudioNotice = (failed: boolean) => {
+    setSpeechError(failed);
+    setSpeechNotice(++speechNoticeSequence.current);
+  };
   const { isPlaying, speak, cancel, preload } = useFrenchSpeech({
-    onFallback: () => setSpeechNotice((notice) => notice + 1),
+    onFallback: () => showAudioNotice(false),
+    onError: () => showAudioNotice(true),
   });
   const [lookupValue, setLookupValue] = useState<string>("");
   const [lookupResult, setLookupResult] = useState<FrenchRepresentation | null>(
@@ -76,6 +83,7 @@ export const useNumberPractice = () => {
     }
     cancel();
     setSpeechNotice(0);
+    setSpeechError(false);
   }, [currentNumber, lookupValue, mode, cancel]);
   useEffect(() => {
     if (mode !== "lookup") {
@@ -167,7 +175,18 @@ export const useNumberPractice = () => {
   }, [currentNumber, feedback, mode]);
 
   // Listening must hear real French: no recording and no French voice means "can't play".
-  const speakListening = (number: number) =>
+  const stopAudio = () => {
+    cancel();
+    setSpeechNotice(0);
+    setSpeechError(false);
+  };
+  const clearAudioNotice = () => {
+    setSpeechNotice(0);
+    setSpeechError(false);
+  };
+  const speakListening = (number: number) => {
+    clearAudioNotice();
+    updateSession("listen", { unavailable: false });
     speak(number, getFrenchRepresentation(number).word, {
       rate: 0.9,
       resume: true,
@@ -178,6 +197,7 @@ export const useNumberPractice = () => {
         setSpeechNotice(0);
       },
     });
+  };
 
   const handleNextQuestion = () => {
     if (!exercise) return;
@@ -215,6 +235,8 @@ export const useNumberPractice = () => {
     });
 
   const playLookupAudio = () => {
+    if (isPlaying) return stopAudio();
+    clearAudioNotice();
     if (lookupResult?.ipa) speak(Number(lookupValue), lookupResult.word);
   };
 
@@ -296,6 +318,8 @@ export const useNumberPractice = () => {
   };
 
   const playAudio = () => {
+    if (isPlaying) return stopAudio();
+    clearAudioNotice();
     if (currentNumber === null) return;
     if (mode === "listen") return speakListening(currentNumber);
     speak(currentNumber, getFrenchRepresentation(currentNumber).word, {
@@ -333,6 +357,7 @@ export const useNumberPractice = () => {
     feedback,
     isPlaying,
     speechNotice,
+    speechError,
     lookupValue,
     lookupResult,
     mode,
