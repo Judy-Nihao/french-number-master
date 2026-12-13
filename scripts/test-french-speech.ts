@@ -18,6 +18,8 @@ const createHarness = ({ voices = [] as Voice[], noSynth = false } = {}) => {
   let timerId = 0;
   let playing = false;
   let fallbackNotices = 0;
+  let failures = 0;
+  let cancellations = 0;
   const audioConstructor = new Proxy(Object, {
     construct: (_target, args) => {
       const audio = {
@@ -56,7 +58,7 @@ const createHarness = ({ voices = [] as Voice[], noSynth = false } = {}) => {
       construct: (_target, [text]) => ({ text }),
     }),
     window: noSynth ? {} : { speechSynthesis: {
-      cancel: () => {}, getVoices: () => voices,
+      cancel: () => { cancellations += 1; }, getVoices: () => voices,
       speak: (utterance: unknown) => { spoken.push(utterance); },
     } },
     setTimeout: (callback: () => void, delay: number) => {
@@ -65,7 +67,7 @@ const createHarness = ({ voices = [] as Voice[], noSynth = false } = {}) => {
     },
     clearTimeout: (id: number) => { timers.delete(id); },
   });
-  const speech = module.exports.useFrenchSpeech({ onFallback: () => { fallbackNotices += 1; } });
+  const speech = module.exports.useFrenchSpeech({ onFallback: () => { fallbackNotices += 1; }, onError: () => { failures += 1; } });
   const runTimers = (delay: number) => {
     for (const [id, timer] of [...timers]) {
       if (timer.delay !== delay) continue;
@@ -77,6 +79,9 @@ const createHarness = ({ voices = [] as Voice[], noSynth = false } = {}) => {
     speech, audios, spoken, runTimers,
     isPlaying: () => playing,
     fallbackNotices: () => fallbackNotices,
+    failures: () => failures,
+    cancellations: () => cancellations,
+    pendingTimers: () => timers.size,
     unmount: () => { cleanups.forEach((cleanup) => cleanup?.()); },
   };
 };
@@ -137,6 +142,7 @@ test("failed preload retries on click, then falls back once on media failure", a
   assert.equal(h.spoken.length, 1);
   assert.equal(h.spoken[0].text, "quatorze");
   assert.equal(h.spoken[0].lang, "fr-FR");
+  h.spoken[0].onstart();
   assert.equal(h.fallbackNotices(), 1);
   assert.ok(audio.pauses > 0);
   h.spoken[0].onend();
@@ -154,7 +160,7 @@ test("a stalled load falls back, and cancel prevents delayed speech", () => {
   assert.equal(h.fallbackNotices(), 0);
 });
 
-test("a load timeout notifies once when device speech is requested", () => {
+test("a load timeout notifies once only after device speech starts", () => {
   const h = createHarness();
   h.speech.speak(14, "quatorze");
   const staleError = h.audios[0].onerror;
@@ -163,6 +169,9 @@ test("a load timeout notifies once when device speech is requested", () => {
   assert.equal(h.fallbackNotices(), 0);
   h.runTimers(50);
   assert.equal(h.spoken.length, 1);
+  assert.equal(h.fallbackNotices(), 0);
+  h.spoken[0].onstart();
+  h.spoken[0].onstart();
   assert.equal(h.fallbackNotices(), 1);
 });
 
@@ -215,10 +224,11 @@ test("requiring a French voice reports unavailable instead of reading with anoth
   assert.equal(unavailable, 1);
   assert.equal(h.fallbackNotices(), 0);
   assert.equal(h.isPlaying(), false);
-  // Other exercises keep the old behaviour: the browser still reads it.
+  // All modes now report missing French voices rather than quietly reading another language.
   const other = createHarness({ voices: [{ lang: "en-US", name: "Samantha" }] });
   fallBackToSpeech(other);
-  assert.equal(other.spoken.length, 1);
+  assert.equal(other.spoken.length, 0);
+  assert.equal(other.failures(), 1);
 });
 
 test("an empty voice list (not loaded yet) still lets the browser read in fr-FR", () => {
@@ -243,6 +253,129 @@ test("no speech engine or a speech error reports unavailable; a cancelled uttera
   fallBackToSpeech(cancelled, { requireFrenchVoice: true, onUnavailable });
   cancelled.spoken[0].onerror({ error: "interrupted" });
   assert.equal(unavailable, 2);
+});
+
+test("device speech that never starts times out, clears busy state and can be retried", () => {
+  const h = createHarness();
+  fallBackToSpeech(h);
+  assert.equal(h.isPlaying(), true);
+  h.runTimers(5000);
+  assert.equal(h.isPlaying(), false, "an engine that never calls back must not trap the user");
+  assert.equal(h.failures(), 1);
+  assert.equal(h.pendingTimers(), 0);
+  h.speech.speak(14, "quatorze");
+  assert.equal(h.isPlaying(), true, "a fresh tap must be accepted");
+});
+
+test("device fallback notice waits for the engine to report start", () => {
+  const h = createHarness();
+  fallBackToSpeech(h);
+  assert.equal(h.fallbackNotices(), 0, "sending speak is not proof of playback");
+  h.spoken[0].onstart();
+  assert.equal(h.fallbackNotices(), 1);
+});
+
+test("silent cancellation detaches callbacks, clears timers and allows cached replay", () => {
+  const h = createHarness();
+  h.speech.speak(14, "quatorze");
+  const audio = h.audios[0];
+  const lateEnd = audio.onended, lateError = audio.onerror, latePlaying = audio.onplaying;
+  h.speech.cancel();
+  assert.equal(h.isPlaying(), false);
+  assert.equal(h.pendingTimers(), 0);
+  h.speech.speak(14, "quatorze");
+  lateEnd(); lateError(); latePlaying();
+  assert.equal(h.isPlaying(), true, "old events must not stop the new request");
+  assert.equal(audio.plays, 2);
+  assert.equal(h.audios.length, 1, "cancellation preserves a healthy recording for replay");
+  assert.equal(h.failures(), 0);
+  audio.onended();
+  assert.equal(h.pendingTimers(), 0);
+});
+
+test("device playback that starts but never ends is bounded and reported once", () => {
+  const h = createHarness();
+  fallBackToSpeech(h);
+  const lateStart = h.spoken[0].onstart, lateEnd = h.spoken[0].onend, lateError = h.spoken[0].onerror;
+  h.spoken[0].onstart();
+  h.runTimers(5000);
+  assert.equal(h.isPlaying(), true, "starting clears the start deadline");
+  h.runTimers(60000);
+  assert.equal(h.isPlaying(), false);
+  assert.equal(h.failures(), 1);
+  assert.equal(h.pendingTimers(), 0);
+  lateStart(); lateEnd(); lateError({ error: "synthesis-failed" });
+  assert.equal(h.failures(), 1);
+  assert.equal(h.fallbackNotices(), 1);
+});
+
+test("manual retry after device timeout speaks directly and ignores the old utterance", () => {
+  const h = createHarness();
+  fallBackToSpeech(h);
+  const lateEnd = h.spoken[0].onend, lateError = h.spoken[0].onerror;
+  h.runTimers(5000);
+  h.speech.speak(14, "quatorze");
+  assert.equal(h.spoken.length, 2, "the next tap invokes speech without a delayed callback");
+  assert.equal(h.audios.length, 1, "device retry must not start another recording load");
+  lateEnd(); lateError({ error: "synthesis-failed" });
+  assert.equal(h.isPlaying(), true);
+  h.spoken[1].onstart();h.spoken[1].onend();
+  assert.equal(h.isPlaying(), false);
+  assert.equal(h.failures(), 1);
+  assert.equal(h.pendingTimers(), 0);
+});
+
+test("cancelling a queued or started device utterance is silent and stale events cannot restart it", () => {
+  for (const started of [false, true]) {
+    const h = createHarness();fallBackToSpeech(h);
+    const u = h.spoken[0], lateStart = u.onstart, lateError = u.onerror;
+    if (started) u.onstart();
+    h.speech.cancel();lateStart();lateError({ error: "synthesis-failed" });
+    h.runTimers(5000);h.runTimers(60000);
+    assert.equal(h.isPlaying(), false);
+    assert.equal(h.failures(), 0);
+    assert.equal(h.pendingTimers(), 0);
+    assert.ok(h.cancellations() > 0);
+  }
+});
+
+test("recording stall falls back once, then a silent device engine releases the controls", () => {
+  const h = createHarness();h.speech.speak(14, "quatorze");
+  const a = h.audios[0];a.onplaying();
+  a.ontimeupdate(); // No advancing currentTime must not be treated as progress.
+  h.runTimers(10000);h.runTimers(50);
+  assert.equal(h.spoken.length, 1);
+  h.runTimers(5000);h.runTimers(60000);
+  assert.equal(h.isPlaying(), false);
+  assert.equal(h.failures(), 1);
+  assert.equal(h.pendingTimers(), 0);
+});
+
+test("the recording completion cap clears a still-running source and allows a fresh attempt", () => {
+  const h = createHarness();h.speech.speak(14, "quatorze");
+  h.audios[0].onplaying();
+  h.audios[0].currentTime = 1;h.audios[0].ontimeupdate();
+  h.runTimers(60000);
+  assert.equal(h.isPlaying(), false);assert.equal(h.failures(), 1);
+  assert.equal(h.pendingTimers(), 0);assert.equal(h.audios[0].src, "");
+  h.speech.speak(14, "quatorze");assert.equal(h.audios.length, 2);
+});
+
+test("normal completion of the longest supported French number clears all guards", () => {
+  const h = createHarness();const word = getFrenchRepresentation(999999999999999).word;
+  h.speech.speak(999999999999999, word, { rate: 0.9 });
+  h.audios[0].onerror();h.runTimers(50);
+  assert.equal(h.spoken[0].text, word);assert.equal(h.spoken[0].rate, 0.9);
+  h.spoken[0].onstart();h.spoken[0].onend();h.runTimers(60000);
+  assert.equal(h.failures(), 0);assert.equal(h.pendingTimers(), 0);
+});
+
+test("duplicate play attempts and unmount cannot leave device work behind", () => {
+  const h = createHarness();fallBackToSpeech(h);
+  h.speech.speak(15, "quinze");assert.equal(h.spoken.length, 1);
+  h.unmount();h.runTimers(5000);h.runTimers(60000);
+  assert.equal(h.isPlaying(), false);assert.equal(h.pendingTimers(), 0);
+  assert.equal(h.failures(), 0);
 });
 
 // A small render/effect runner tests the controller's actual preload triggers.
