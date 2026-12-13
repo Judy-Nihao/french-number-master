@@ -10,6 +10,7 @@ import { RangeSettings } from "./components/practice/RangeSettings";
 import { SpellingPanel } from "./components/practice/SpellingPanel";
 import { LookupPanel } from "./components/practice/LookupPanel";
 import { NumberPanel } from "./components/practice/NumberPanel";
+import { ListeningPanel } from "./components/practice/ListeningPanel";
 import { useNumberPractice } from "./hooks/useNumberPractice";
 import { useKeyboardViewport } from "./hooks/useKeyboardViewport";
 
@@ -70,6 +71,8 @@ const App = () => {
                         <SpellingPanel {...practice} />
                       ) : mode === "number" ? (
                         <NumberPanel {...practice} />
+                      ) : mode === "listen" ? (
+                        <ListeningPanel {...practice} />
                       ) : (
                         <LookupPanel {...practice} />
                       )}
@@ -78,14 +81,15 @@ const App = () => {
                 </AnimatedHeight>
               </Card>
               <AnimatedHeight className="overflow-visible">
-                {mode !== "lookup" && practice.feedback !== null && (
+                {/* Listening offers Skip when nothing can play, so the learner is never stuck. */}
+                {mode !== "lookup" && (practice.feedback !== null || practice.unavailable) && (
                   <div className="flex justify-center pt-4">
                     <Button
                       variant="next"
                       onClick={practice.handleNextQuestion}
-                      aria-label="Next question"
+                      aria-label={practice.feedback === null ? "Skip question" : "Next question"}
                     >
-                      Next
+                      {practice.feedback === null ? "Skip" : "Next"}
                       <ArrowRight
                         size={16}
                         aria-hidden="true"

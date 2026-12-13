@@ -5,10 +5,12 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { getFrenchRepresentation } from "../src/utils/frenchConverter";
 import * as answerCheck from "../src/utils/answerCheck";
+import * as listeningChoices from "../src/utils/listeningChoices";
 
 // Exercise the real hook's media lifecycle without network, audio hardware, or paid APIs.
 // These tests use one render; React refs/state and effect cleanup are boundary doubles.
-const createHarness = () => {
+type Voice = { lang: string; name: string };
+const createHarness = ({ voices = [] as Voice[], noSynth = false } = {}) => {
   const audios: any[] = [];
   const spoken: any[] = [];
   const cleanups: (() => void)[] = [];
@@ -53,8 +55,8 @@ const createHarness = () => {
     SpeechSynthesisUtterance: new Proxy(Object, {
       construct: (_target, [text]) => ({ text }),
     }),
-    window: { speechSynthesis: {
-      cancel: () => {}, getVoices: () => [],
+    window: noSynth ? {} : { speechSynthesis: {
+      cancel: () => {}, getVoices: () => voices,
       speak: (utterance: unknown) => { spoken.push(utterance); },
     } },
     setTimeout: (callback: () => void, delay: number) => {
@@ -186,6 +188,63 @@ test("browser playback blocking allows another tap without speech fallback", asy
   assert.equal(h.spoken.length, 0);
 });
 
+// Device speech: a fixed preference order, and Listening must know when nothing can play.
+const fallBackToSpeech = (h: ReturnType<typeof createHarness>, options = {}) => {
+  h.speech.speak(14, "quatorze", options);
+  h.audios.at(-1).onerror();
+  h.runTimers(50);
+};
+
+test("device speech prefers Google, then Natural, then Female, then any French voice", () => {
+  const amelie = { lang: "fr-FR", name: "Amélie" };
+  const female = { lang: "fr-FR", name: "French Female" };
+  const natural = { lang: "fr-FR", name: "Microsoft Denise Online (Natural)" };
+  const google = { lang: "fr-FR", name: "Google français" };
+  const pick = (voices: Voice[]) => { const h = createHarness({ voices }); fallBackToSpeech(h); return h.spoken[0].voice; };
+  assert.equal(pick([amelie, female, natural, google]), google);
+  assert.equal(pick([amelie, female, natural]), natural);
+  assert.equal(pick([amelie, female]), female);
+  assert.equal(pick([{ lang: "en-US", name: "Google US English" }, amelie]), amelie);
+});
+
+test("requiring a French voice reports unavailable instead of reading with another language", () => {
+  let unavailable = 0;
+  const h = createHarness({ voices: [{ lang: "en-US", name: "Samantha" }] });
+  fallBackToSpeech(h, { requireFrenchVoice: true, onUnavailable: () => { unavailable += 1; } });
+  assert.equal(h.spoken.length, 0);
+  assert.equal(unavailable, 1);
+  assert.equal(h.fallbackNotices(), 0);
+  assert.equal(h.isPlaying(), false);
+  // Other exercises keep the old behaviour: the browser still reads it.
+  const other = createHarness({ voices: [{ lang: "en-US", name: "Samantha" }] });
+  fallBackToSpeech(other);
+  assert.equal(other.spoken.length, 1);
+});
+
+test("an empty voice list (not loaded yet) still lets the browser read in fr-FR", () => {
+  let unavailable = 0;
+  const h = createHarness();
+  fallBackToSpeech(h, { requireFrenchVoice: true, onUnavailable: () => { unavailable += 1; } });
+  assert.equal(h.spoken.length, 1);
+  assert.equal(h.spoken[0].lang, "fr-FR");
+  assert.equal(unavailable, 0);
+});
+
+test("no speech engine or a speech error reports unavailable; a cancelled utterance does not", () => {
+  let unavailable = 0;
+  const onUnavailable = () => { unavailable += 1; };
+  fallBackToSpeech(createHarness({ noSynth: true }), { requireFrenchVoice: true, onUnavailable });
+  assert.equal(unavailable, 1);
+  const h = createHarness({ voices: [{ lang: "fr-FR", name: "Amélie" }] });
+  fallBackToSpeech(h, { requireFrenchVoice: true, onUnavailable });
+  h.spoken[0].onerror({ error: "synthesis-failed" });
+  assert.equal(unavailable, 2);
+  const cancelled = createHarness({ voices: [{ lang: "fr-FR", name: "Amélie" }] });
+  fallBackToSpeech(cancelled, { requireFrenchVoice: true, onUnavailable });
+  cancelled.spoken[0].onerror({ error: "interrupted" });
+  assert.equal(unavailable, 2);
+});
+
 // A small render/effect runner tests the controller's actual preload triggers.
 const createPracticeHarness = () => {
   const slots: any[] = [];
@@ -232,8 +291,12 @@ const createPracticeHarness = () => {
     useEffect,
     useLayoutEffect: useEffect,
   };
+  const spoken: { number: number; options: any }[] = [];
+  let cancels = 0;
   const speech = {
-    isPlaying: false, cancel: () => {}, speak: () => {},
+    isPlaying: false,
+    cancel: () => { cancels += 1; },
+    speak: (number: number, _word: string, options: any) => { spoken.push({ number, options }); },
     preload: (number: number | null) => { preloaded.push(number); },
   };
   const module = { exports: {} as any };
@@ -250,6 +313,7 @@ const createPracticeHarness = () => {
       if (name === "canvas-confetti") return () => {};
       if (name === "../utils/frenchConverter") return { getFrenchRepresentation };
       if (name === "../utils/answerCheck") return answerCheck;
+      if (name === "../utils/listeningChoices") return listeningChoices;
       throw new Error(`Unexpected module: ${name}`);
     },
     setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
@@ -268,7 +332,7 @@ const createPracticeHarness = () => {
     return controller;
   };
   return {
-    render, preloaded,
+    render, preloaded, spoken, cancels: () => cancels,
     flushTimers: () => {
       for (const [id, callback] of [...timers]) {
         timers.delete(id);
@@ -338,4 +402,44 @@ test("Spelling → Number preloads its own question and keeps a separate draft",
   assert.equal(controller.userInput, "qu");
   assert.equal(controller.feedback, null);
   assert.equal(controller.currentNumber, spellingNumber);
+});
+
+test("Listening: Next plays the new question and the question change does not cancel it", () => {
+  const h = createPracticeHarness();
+  let controller = h.render();
+  controller.setMode("listen");
+  controller = h.render();
+  assert.ok(controller.choices.length === 4 && controller.choices.includes(controller.currentNumber));
+  assert.equal(h.spoken.length, 0, "the first question waits for a tap");
+  controller.handleChoose(controller.choices.find((n: number) => n !== controller.currentNumber));
+  controller = h.render();
+  assert.equal(controller.feedback, "incorrect");
+  controller.handleChoose(controller.currentNumber);
+  controller = h.render();
+  assert.equal(controller.feedback, "incorrect", "choices lock after the first answer");
+  const previous = controller.currentNumber;
+  controller.handleNextQuestion();
+  const cancelsAfterClick = h.cancels();
+  controller = h.render();
+  assert.notEqual(controller.currentNumber, previous);
+  assert.equal(h.spoken.at(-1)?.number, controller.currentNumber);
+  assert.equal(h.spoken.at(-1)?.options.requireFrenchVoice, true);
+  assert.equal(h.cancels(), cancelsAfterClick, "the new audio is not cancelled by the question change");
+});
+
+test("Listening: unavailable audio locks the choices until Skip", () => {
+  const h = createPracticeHarness();
+  let controller = h.render();
+  controller.setMode("listen");
+  controller = h.render();
+  controller.playAudio();
+  h.spoken.at(-1)?.options.onUnavailable();
+  controller = h.render();
+  assert.equal(controller.unavailable, true);
+  controller.handleChoose(controller.currentNumber);
+  controller = h.render();
+  assert.equal(controller.feedback, null, "no answer while audio is unavailable");
+  controller.handleNextQuestion();
+  controller = h.render();
+  assert.equal(controller.unavailable, false);
 });

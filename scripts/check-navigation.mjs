@@ -14,7 +14,7 @@ const checks = `async (page) => {
   // Device speech is a boundary double: browser checks must not make sound.
   await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", {
     configurable: true,
-    value: { cancel: () => {}, getVoices: () => [], speak: (utterance) => setTimeout(() => utterance.onend?.(), 0) },
+    value: { voices: [], spoken: 0, cancel: () => {}, getVoices() { return this.voices; }, speak(utterance) { this.spoken += 1; setTimeout(() => utterance.onend?.(), 0); } },
   }));
   await page.goto(${JSON.stringify(url)});
   const sidebar = page.getByRole("navigation", { name: "Exercise navigation", exact: true });
@@ -268,7 +268,7 @@ const checks = `async (page) => {
   check((await page.getByRole("heading", { level: 1 }).boundingBox()).y >= 0, "Short desktop viewport clips the title");
   await page.setViewportSize({ width: 1440, height: 1000 });
   check(await sidebar.getByRole("button", { name: /Spelling → Number/ }).isEnabled(), "Spelling → Number must be available");
-  check(await sidebar.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Unfinished listening exercise is enabled");
+  check(await sidebar.getByRole("button", { name: /Listening → Number/ }).isEnabled(), "Listening → Number must be available");
   check(await sidebar.getByRole("button", { name: "Number → Spelling", exact: true }).count() === 1, "Practice navigation must use one concise label");
   check(await sidebar.getByText("Write French", { exact: true }).count() === 0, "Duplicate exercise title is still visible");
 
@@ -338,7 +338,8 @@ const checks = `async (page) => {
     check(await dialog.evaluate((node) => getComputedStyle(node).borderTopLeftRadius) === outerCorner, "Mobile sheet top must share the outer card corner");
     check(await dialog.getByRole("button", { name: /Spelling → Number/ }).isEnabled(), "Spelling → Number must be available on mobile");
     check(await dialog.getByRole("button", { name: /Spelling → Number/ }).getByText("Coming soon").count() === 0, "Available exercise must not say Coming soon");
-    check(await dialog.getByRole("button", { name: /Listening → Number/ }).isDisabled(), "Coming soon row must stay disabled");
+    check(await dialog.getByRole("button", { name: /Listening → Number/ }).isEnabled(), "Listening → Number must be available on mobile");
+    check(await dialog.getByText("Coming soon").count() === 0, "No exercise is Coming soon any more");
     await page.keyboard.press("Tab");
     check(await page.evaluate(() => document.querySelector("dialog").contains(document.activeElement)), "Modal focus escaped");
     await page.keyboard.press("Escape");
@@ -430,6 +431,58 @@ const checks = `async (page) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
   await answer.fill("");
+
+  // Listening → Number: any range, four choices (fewer in tiny ranges), Next autoplays, Skip when nothing can play.
+  const spokenCount = () => page.evaluate(() => speechSynthesis.spoken);
+  const listenPanel = page.getByRole("region", { name: "Listening practice" });
+  const listenChoices = listenPanel.getByRole("group", { name: "Choose the number you heard" }).getByRole("button");
+  const playButton = page.getByRole("button", { name: "Play the number" });
+  await sidebar.getByRole("button", { name: /Listening → Number/ }).click();
+  await listenPanel.waitFor();
+  check(await listenChoices.count() === 1, "A one-number range must offer exactly one choice");
+  await minimum.fill("60"); await maximum.fill("99");
+  await page.getByRole("button", { name: "Apply Changes" }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Choose the number you heard"] button').length === 4);
+  const firstChoices = await listenChoices.allInnerTexts();
+  check(firstChoices.every((n) => Number(n) >= 60 && Number(n) <= 99) && new Set(firstChoices).size === 4, "Choices must be four distinct numbers inside the range: " + firstChoices);
+  await checkDesktopEdges("Listening question");
+  await checkContrast("Listening question");
+  const spokenBefore = await spokenCount();
+  await page.waitForTimeout(400);
+  check(await spokenCount() === spokenBefore, "The first question must wait for a tap");
+  await minimum.fill("61");
+  check(await page.getByText("CORRECT ANSWER", { exact: false }).count() === 0 && await page.getByText("PERFECT", { exact: false }).count() === 0, "Typing a digit in the range must not answer");
+  await minimum.fill("60");
+  await playButton.click();
+  await page.waitForFunction((before) => speechSynthesis.spoken > before, spokenBefore, { timeout: 5000 });
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("1");
+  await page.locator("#answer-feedback").waitFor();
+  const listenReveal = await page.locator("#answer-feedback").innerText();
+  check(firstChoices.some((n) => listenReveal.includes(n)) && !/\\$\\{|undefined|\\[object/.test(listenReveal), "Listening must reveal the answer: " + listenReveal);
+  check(await listenChoices.evaluateAll((buttons) => buttons.every((b) => b.disabled)), "Choices must lock after answering");
+  await checkDesktopEdges("Listening answered");
+  const spokenBeforeNext = await spokenCount();
+  await page.getByRole("button", { name: "Next question" }).click();
+  await page.waitForFunction((before) => speechSynthesis.spoken > before, spokenBeforeNext, { timeout: 5000 });
+  check(await page.locator("#answer-feedback").count() === 0, "Next must open a fresh listening question");
+  check(await playButton.evaluate((node) => node === document.activeElement), "Next must focus the play button");
+  // No French voice on the device: the recording 404s and speech must not read French with another language.
+  await page.evaluate(() => { speechSynthesis.voices = [{ lang: "en-US", name: "Samantha" }]; });
+  await playButton.click();
+  await page.getByText("Can’t play this number on this device.", { exact: false }).waitFor({ timeout: 5000 });
+  check(await listenChoices.evaluateAll((buttons) => buttons.every((b) => b.disabled)), "Choices must lock while audio is unavailable");
+  check(await page.getByText("Using your device’s French voice.", { exact: true }).count() === 0, "A device-voice notice must not sit next to the can't-play message");
+  await page.evaluate(() => { speechSynthesis.voices = []; });
+  await page.getByRole("button", { name: "Skip question" }).click();
+  await page.getByText("Listen, then choose the number", { exact: true }).waitFor({ timeout: 5000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  check(await trigger.getAttribute("aria-label") === "Choose exercise: Listening → Number", "Selector does not show the listening exercise");
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Listening overflows on mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await minimum.fill("5"); await maximum.fill("5");
+  await page.getByRole("button", { name: "Apply Changes" }).click();
+  await sidebar.getByRole("button", { name: /Number → Spelling/ }).click();
 
   // Real long content must fit without relying on guessed pixel heights.
   await minimum.fill("999999999999999"); await maximum.fill("999999999999999");

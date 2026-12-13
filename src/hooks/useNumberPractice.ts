@@ -10,6 +10,7 @@ import { useReducedMotion } from "motion/react";
 import confetti from "canvas-confetti";
 import { getFrenchRepresentation } from "../utils/frenchConverter";
 import { isNumberAnswerCorrect, isSpellingAnswerCorrect } from "../utils/answerCheck";
+import { buildListeningChoices } from "../utils/listeningChoices";
 import type {
   ExerciseMode,
   FeedbackState,
@@ -22,9 +23,13 @@ type ExerciseSession = {
   number: number | null;
   input: string;
   feedback: FeedbackState;
+  // Listening only: the numbers offered, and whether neither recording nor French voice could play.
+  choices: number[];
+  unavailable: boolean;
 };
-const EXERCISES: readonly ExerciseMode[] = ["test", "number"];
-const emptySession: ExerciseSession = { number: null, input: "", feedback: null };
+const EXERCISES: readonly ExerciseMode[] = ["test", "number", "listen"];
+const emptySession: ExerciseSession = { number: null, input: "", feedback: null, choices: [], unavailable: false };
+const emptyPools = (): Record<ExerciseMode, number[]> => ({ test: [], number: [], listen: [] });
 
 export const useNumberPractice = () => {
   const [keyboardHint, setKeyboardHint] = useState(false);
@@ -43,6 +48,7 @@ export const useNumberPractice = () => {
   const [sessions, setSessions] = useState<Record<ExerciseMode, ExerciseSession>>({
     test: emptySession,
     number: emptySession,
+    listen: emptySession,
   });
   const [speechNotice, setSpeechNotice] = useState(0);
   const { isPlaying, speak, cancel, preload } = useFrenchSpeech({
@@ -55,13 +61,19 @@ export const useNumberPractice = () => {
   const [mode, setMode] = useState<PracticeMode>("test");
   const exercise: ExerciseMode | null = mode === "lookup" ? null : mode;
   const session = exercise ? sessions[exercise] : emptySession;
-  const { number: currentNumber, input: userInput, feedback } = session;
+  const { number: currentNumber, input: userInput, feedback, choices, unavailable } = session;
   const updateSession = useCallback(
     (target: ExerciseMode, patch: Partial<ExerciseSession>) =>
       setSessions((all) => ({ ...all, [target]: { ...all[target], ...patch } })),
     [],
   );
+  // Next in Listening starts the new question's audio inside the click; keep that one playing.
+  const autoplayRef = useRef<number | null>(null);
   useEffect(() => {
+    if (autoplayRef.current !== null && autoplayRef.current === currentNumber) {
+      autoplayRef.current = null;
+      return;
+    }
     cancel();
     setSpeechNotice(0);
   }, [currentNumber, lookupValue, mode, cancel]);
@@ -78,10 +90,11 @@ export const useNumberPractice = () => {
     return () => clearTimeout(timer);
   }, [currentNumber, lookupValue, lookupResult, mode, preload]);
   const reducedMotion = useReducedMotion();
-  const poolRef = useRef<Record<ExerciseMode, number[]>>({ test: [], number: [] });
-  const lastNumberRef = useRef<Record<ExerciseMode, number | null>>({ test: null, number: null });
+  const poolRef = useRef<Record<ExerciseMode, number[]>>(emptyPools());
+  const lastNumberRef = useRef<Record<ExerciseMode, number | null>>({ test: null, number: null, listen: null });
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const numberInputRef = useRef<HTMLInputElement>(null);
+  const listenPlayRef = useRef<HTMLButtonElement>(null);
   const focusNextQuestionRef = useRef(false);
 
   const drawNumber = useCallback(
@@ -126,11 +139,18 @@ export const useNumberPractice = () => {
     (target: ExerciseMode) => {
       cancel();
       const nextNumber = drawNumber(target);
-      if (nextNumber === null) return;
+      if (nextNumber === null) return null;
       setKeyboardHint(false);
-      updateSession(target, { number: nextNumber, input: "", feedback: null });
+      updateSession(target, {
+        number: nextNumber,
+        input: "",
+        feedback: null,
+        choices: target === "listen" ? buildListeningChoices(nextNumber, minRange, maxRange) : [],
+        unavailable: false,
+      });
+      return nextNumber;
     },
-    [drawNumber, cancel, updateSession],
+    [drawNumber, cancel, updateSession, minRange, maxRange],
   );
 
   // A new range restarts every exercise so no stale question survives outside it.
@@ -142,15 +162,32 @@ export const useNumberPractice = () => {
     if (!focusNextQuestionRef.current) return;
     focusNextQuestionRef.current = false;
     // Restore focus only after an explicit Next action, once the field is enabled again.
-    (mode === "number" ? numberInputRef : inputRef).current?.focus({
-      preventScroll: true,
-    });
+    const target = mode === "listen" ? listenPlayRef : mode === "number" ? numberInputRef : inputRef;
+    target.current?.focus({ preventScroll: true });
   }, [currentNumber, feedback, mode]);
+
+  // Listening must hear real French: no recording and no French voice means "can't play".
+  const speakListening = (number: number) =>
+    speak(number, getFrenchRepresentation(number).word, {
+      rate: 0.9,
+      resume: true,
+      requireFrenchVoice: true,
+      onUnavailable: () => {
+        updateSession("listen", { unavailable: true });
+        // A lingering "using your device's voice" notice would contradict "can't play".
+        setSpeechNotice(0);
+      },
+    });
 
   const handleNextQuestion = () => {
     if (!exercise) return;
     focusNextQuestionRef.current = true;
-    generateRandomNumber(exercise);
+    const next = generateRandomNumber(exercise);
+    // The click is a user gesture, so the new question may start playing right away.
+    if (exercise === "listen" && next !== null) {
+      autoplayRef.current = next;
+      speakListening(next);
+    }
   };
 
   // Every typed field shares one gate: accept allowed text and clear the keyboard hint,
@@ -223,18 +260,12 @@ export const useNumberPractice = () => {
       setTempMax(newMin);
     }
     // 重置 pool 以適應新範圍
-    poolRef.current = { test: [], number: [] };
+    poolRef.current = emptyPools();
   };
 
-  const handleCheck = () => {
-    if (!exercise || currentNumber === null || !userInput.trim()) return;
-    const correct =
-      exercise === "number"
-        ? isNumberAnswerCorrect(userInput, currentNumber)
-        : isSpellingAnswerCorrect(userInput, getFrenchRepresentation(currentNumber).word);
-
+  const recordResult = (target: ExerciseMode, correct: boolean) => {
     if (correct) {
-      updateSession(exercise, { feedback: "correct" });
+      updateSession(target, { feedback: "correct" });
       confetti({
         particleCount: 100,
         spread: 70,
@@ -243,17 +274,34 @@ export const useNumberPractice = () => {
         disableForReducedMotion: true,
       });
     } else {
-      updateSession(exercise, { feedback: "incorrect" });
+      updateSession(target, { feedback: "incorrect" });
     }
   };
 
+  const handleCheck = () => {
+    if (!exercise || exercise === "listen" || currentNumber === null || !userInput.trim()) return;
+    recordResult(
+      exercise,
+      exercise === "number"
+        ? isNumberAnswerCorrect(userInput, currentNumber)
+        : isSpellingAnswerCorrect(userInput, getFrenchRepresentation(currentNumber).word),
+    );
+  };
+
+  // Listening: the chosen number is the answer; it locks once chosen or when audio is unavailable.
+  const handleChoose = (choice: number) => {
+    if (exercise !== "listen" || currentNumber === null || feedback !== null || unavailable) return;
+    updateSession("listen", { input: String(choice) });
+    recordResult("listen", choice === currentNumber);
+  };
+
   const playAudio = () => {
-    if (currentNumber !== null) {
-      speak(currentNumber, getFrenchRepresentation(currentNumber).word, {
-        rate: 0.9,
-        resume: true,
-      });
-    }
+    if (currentNumber === null) return;
+    if (mode === "listen") return speakListening(currentNumber);
+    speak(currentNumber, getFrenchRepresentation(currentNumber).word, {
+      rate: 0.9,
+      resume: true,
+    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -292,6 +340,10 @@ export const useNumberPractice = () => {
     reducedMotion,
     inputRef,
     numberInputRef,
+    listenPlayRef,
+    choices,
+    unavailable,
+    handleChoose,
     handleNextQuestion,
     handleLookup,
     playLookupAudio,

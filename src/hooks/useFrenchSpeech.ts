@@ -7,6 +7,25 @@ export const NUMBER_AUDIO_BASE_URL =
 export const getNumberAudioUrl = (number: number) =>
   `${NUMBER_AUDIO_BASE_URL}/${number}.mp3`;
 
+// Device fallback voice: an explicit preference order instead of the browser's list order.
+const VOICE_PREFERENCE = ["Google", "Natural", "Female"];
+const pickFrenchVoice = (voices: SpeechSynthesisVoice[]) => {
+  const french = voices.filter((voice) => voice.lang.startsWith("fr"));
+  for (const hint of VOICE_PREFERENCE) {
+    const match = french.find((voice) => voice.name.includes(hint));
+    if (match) return match;
+  }
+  return french[0];
+};
+
+type SpeakOptions = {
+  rate?: number;
+  resume?: boolean;
+  // Listening needs real French audio: report instead of reading with another language.
+  requireFrenchVoice?: boolean;
+  onUnavailable?: () => void;
+};
+
 export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const activeRef = useRef(false);
@@ -59,7 +78,7 @@ export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}
   const speak = (
     number: number,
     word: string,
-    { rate = 1, resume = false } = {},
+    { rate = 1, resume = false, requireFrenchVoice = false, onUnavailable }: SpeakOptions = {},
   ) => {
     if (activeRef.current || !Number.isSafeInteger(number) || number < 0) return;
     cancel();
@@ -93,6 +112,11 @@ export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}
     };
     cleanupRef.current = disposeAudio;
 
+    const unavailable = () => {
+      finish();
+      onUnavailable?.();
+    };
+
     const fallback = () => {
       if (!isCurrent() || fallbackStarted) return;
       fallbackStarted = true;
@@ -101,7 +125,8 @@ export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}
       releasePrepared();
       const synth = window.speechSynthesis;
       if (!synth) {
-        finish();
+        if (requireFrenchVoice) unavailable();
+        else finish();
         return;
       }
       // Retain the cancellation delay needed by some browser speech engines.
@@ -111,14 +136,20 @@ export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}
         utterance.lang = "fr-FR";
         utterance.rate = rate;
         const voices = synth.getVoices();
-        const preferredVoice = voices.find(
-          (voice) => voice.lang.startsWith("fr") &&
-            (voice.name.includes("Female") || voice.name.includes("Google") ||
-              voice.name.includes("Natural")),
-        ) || voices.find((voice) => voice.lang.startsWith("fr"));
+        const preferredVoice = pickFrenchVoice(voices);
+        // An empty list usually means voices have not loaded yet; the browser can still use fr-FR.
+        if (!preferredVoice && voices.length > 0 && requireFrenchVoice) {
+          unavailable();
+          return;
+        }
         if (preferredVoice) utterance.voice = preferredVoice;
         utterance.onend = finish;
-        utterance.onerror = finish;
+        utterance.onerror = (event) => {
+          // Cancelling (switching question or mode) is not a playback failure.
+          const cancelled = event?.error === "interrupted" || event?.error === "canceled";
+          if (requireFrenchVoice && !cancelled && isCurrent()) unavailable();
+          else finish();
+        };
         cleanupRef.current = () => {
           utterance.onend = null;
           utterance.onerror = null;
@@ -128,7 +159,8 @@ export const useFrenchSpeech = ({ onFallback }: { onFallback?: () => void } = {}
           onFallback?.();
           if (resume && synth.paused) synth.resume();
         } catch {
-          finish();
+          if (requireFrenchVoice) unavailable();
+          else finish();
         }
       }, 50);
       cleanupRef.current = () => clearTimeout(timer);
