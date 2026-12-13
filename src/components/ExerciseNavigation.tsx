@@ -20,7 +20,8 @@ const ExerciseList = ({
   onChange,
   mobile = false,
 }: NavigationProps & { mobile?: boolean }) => (
-  <div className={cn("flex flex-col gap-4", !mobile && "pt-4")}>
+  // Desktop: equal space above and below the rows; the top 16px also lines the first row up with the range fields.
+  <div className={cn("flex flex-col gap-4", !mobile && "py-4")}>
     {/* Desktop shows Lookup as its own card; the mobile sheet keeps it at the end of the list. */}
     {PRACTICE_NAVIGATION.filter((entry) => mobile || entry.id !== "lookup").map((entry) => {
       const selected = entry.available && entry.mode === mode;
@@ -78,9 +79,10 @@ export const DesktopExerciseNavigation = (props: NavigationProps) => {
   return (
     <nav
       aria-label="Exercise navigation"
-      className="hidden w-52 shrink-0 self-stretch flex-col gap-6 lg:row-start-2 lg:flex"
+      // Both cards keep their own height; a taller practice card only widens the gap between them.
+      className="hidden w-52 shrink-0 self-stretch flex-col justify-between gap-6 lg:row-start-2 lg:flex"
     >
-      <div className={cn("grow", desktopPanel)}>
+      <div className={desktopPanel}>
         <ExerciseList {...props} />
       </div>
       {/* The Lookup card is itself the button, so it has no nested control to match. */}

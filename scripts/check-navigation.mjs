@@ -233,6 +233,9 @@ const checks = `async (page) => {
         outer: parseFloat(getComputedStyle(menu).borderTopLeftRadius),
         inner: parseFloat(getComputedStyle(first).borderTopLeftRadius),
         left: start.left - panel.left, top: start.top - panel.top, startY: start.top, rowHeight: start.height,
+        // The list card wraps its rows: same space below the last row as above the first.
+        bottomInset: panel.bottom - [...menu.querySelectorAll("button")].at(-1).getBoundingClientRect().bottom,
+        menuTop: panel.top - bounds.top,
         lookupIsCard: lookup.parentElement === node && !menu.contains(lookup),
         lookupRadius: parseFloat(getComputedStyle(lookup).borderTopLeftRadius),
         lookupGap: look.top - panel.bottom,
@@ -242,6 +245,7 @@ const checks = `async (page) => {
     });
     // Narrowest width that keeps "Listening → Number" (136px) on one line with 8px row padding.
     check(Math.abs(navBounds.width - 208) < 1, "Desktop sidebar must be 208px wide at " + width);
+    check(Math.abs(navGeometry.bottomInset - navGeometry.top) < 0.5 && Math.abs(navGeometry.menuTop) < 0.5, "Exercise list card must hug its rows symmetrically at the top of the sidebar: " + JSON.stringify(navGeometry));
     check(Math.abs(navGeometry.outer - 24) < 0.1 && Math.abs(navGeometry.inner - 12) < 0.1 && Math.abs(navGeometry.left - 24) < 0.1, "Sidebar must use the 24px shell with 12px rows: " + JSON.stringify(navGeometry));
     // Count rendered text lines, not box height: the Lookup label box is a 56px row.
     const rowLines = await sidebar.locator("button span").evaluateAll((spans) => spans.map((span) => {
