@@ -296,6 +296,18 @@ const checks = `async (page) => {
   check(await speechToast.count() === 1, "One fallback must show one toast");
   const toastText = await speechToast.innerText();
   check(![String.fromCharCode(36, 123), "undefined", "[object"].some((text) => toastText.includes(text)), "Toast has unresolved content");
+  // The toast hugs its sentence: no empty space between the text and the close button, and it stays centred.
+  const toastFit = await speechToast.evaluate((message) => {
+    const range = document.createRange();
+    range.selectNodeContents(message);
+    const textRight = range.getBoundingClientRect().right;
+    const toast = message.parentElement;
+    const box = toast.getBoundingClientRect();
+    const dismiss = toast.querySelector('button[aria-label="Dismiss audio notice"]').getBoundingClientRect();
+    return { trailing: dismiss.left - textRight, gap: parseFloat(getComputedStyle(toast).columnGap), centreOffset: box.left + box.width / 2 - window.innerWidth / 2 };
+  });
+  check(toastFit.trailing <= toastFit.gap + 1, "Toast must hug its message: " + JSON.stringify(toastFit));
+  check(Math.abs(toastFit.centreOffset) < 1, "Toast must stay centred: " + JSON.stringify(toastFit));
   await page.getByRole("button", { name: "Dismiss audio notice" }).click();
   await speechToast.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
