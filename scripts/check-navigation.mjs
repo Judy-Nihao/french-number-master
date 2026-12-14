@@ -605,6 +605,21 @@ const checks = `async (page) => {
   await page.evaluate(() => { speechSynthesis.behavior = "normal"; });
   await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
   await speechToast.waitFor();await errorNotice.waitFor({ state: "hidden" });
+  // Device identification only: the site cannot read the physical Silent Mode switch.
+  const originalUA = await page.evaluate(() => navigator.userAgent);
+  const soundHint = page.getByText("No sound? Turn off Silent Mode and check your volume.", { exact: true });
+  check(await soundHint.count() === 0, "Non-Apple devices must not show a Silent Mode instruction");
+  await page.evaluate(() => Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1" }));
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).waitFor();
+  await page.getByRole("button", { name: "Play lookup pronunciation" }).click();
+  await soundHint.waitFor();
+  const hintText = await soundHint.locator("..").innerText();
+  check(!/detected|is muted|undefined|\\[object|\\$\\{/.test(hintText), "A sound hint must not claim to detect mute state or contain unresolved text");
+  const hintBox = await soundHint.locator("../..").boundingBox();
+  check(hintBox.x >= 0 && hintBox.x + hintBox.width <= 430, "iPhone sound hint exceeds the viewport");
+  await page.getByRole("button", { name: "Dismiss audio notice" }).click();
+  await soundHint.waitFor({ state: "hidden" });
+  await page.evaluate((value) => Object.defineProperty(navigator, "userAgent", { configurable: true, value }), originalUA);
   // Safe-area values are simulated; they do not claim an actual iPhone measurement.
   for (const inset of [0, 34]) {
     const safeArea = await page.addStyleTag({ content: ":root { --safe-area-bottom: " + inset + "px; }" });
